@@ -4,6 +4,7 @@ import { ArrowDownToLine, ExternalLink, FileCheck2, GitBranch, KeyRound, Link2, 
 import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { LineageFlow } from "@/components/traceryx/lineage-flow";
+import { buildReviewLaunchChecklist } from "@/lib/traceryx/review-readiness";
 import type { BoundaryPolicy, EvidencePacket, ReviewerFeedback, ReviewerShare, RuntimeRun, RuntimeScenario, RuntimeSession } from "@/lib/traceryx/types";
 
 type ReviewerShareSummary = Omit<ReviewerShare, "tokenHash">;
@@ -69,6 +70,8 @@ export function RuntimeDashboard({
   const selectedPacket = selectedRun ? packetByRun.get(selectedRun.id) ?? null : null;
   const controls = useMemo(() => aggregateControls(runs), [runs]);
   const readiness = useMemo(() => buildReadiness(runs, packets, feedback), [runs, packets, feedback]);
+  const launchChecklist = useMemo(() => buildReviewLaunchChecklist(runs, packets), [runs, packets]);
+  const externalReviewReady = launchChecklist.every((item) => item.status === "ready");
 
   async function startRun() {
     setRunning(true);
@@ -136,6 +139,10 @@ export function RuntimeDashboard({
   }
 
   async function createExternalReviewLink() {
+    if (!externalReviewReady) {
+      setError("Run one allowed scenario and one containment scenario before creating an external review link.");
+      return;
+    }
     setCreatingShare(true);
     setError("");
     const response = await fetch("/api/traceryx/reviewer-share", {
@@ -235,13 +242,16 @@ export function RuntimeDashboard({
                 <h2 className="text-2xl font-semibold">Founder and enterprise readiness</h2>
               </div>
               <div className="flex flex-wrap justify-end gap-2">
-                <button className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold disabled:opacity-60" onClick={createExternalReviewLink} disabled={!hydrated || creatingShare}><Link2 size={16} />{creatingShare ? "Creating link" : "Create external review link"}</button>
+                <button className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold disabled:opacity-60" onClick={createExternalReviewLink} disabled={!hydrated || creatingShare || !externalReviewReady}><Link2 size={16} />{creatingShare ? "Creating link" : "Create external review link"}</button>
                 <a className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold" href="/api/traceryx/reviewer-packet"><ArrowDownToLine size={16} />Download reviewer packet</a>
                 <span className="inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-sm font-semibold"><ListChecks size={16} />{readiness.filter((item) => item.status === "ready").length}/{readiness.length} ready</span>
               </div>
             </div>
             <div className="grid grid-cols-3 gap-3 max-lg:grid-cols-1">
               {readiness.map((item) => <article className="rounded-lg border p-4" key={item.label}><strong>{item.label}</strong><p className={item.status === "ready" ? "text-emerald-700" : item.status === "human" ? "text-amber-700" : "text-red-700"}>{item.status}</p><small className="text-slate-500">{item.detail}</small></article>)}
+            </div>
+            <div className="mt-4 grid grid-cols-3 gap-3 max-lg:grid-cols-1">
+              {launchChecklist.map((item) => <article className="rounded-lg border p-4" key={item.id}><strong>{item.label}</strong><p className={item.status === "ready" ? "text-emerald-700" : "text-red-700"}>{item.status}</p><small className="text-slate-500">{item.detail}</small></article>)}
             </div>
             <div className="mt-5 grid grid-cols-[.9fr_1.1fr] gap-4 max-lg:grid-cols-1">
               <div className="grid gap-3 rounded-lg border p-4">

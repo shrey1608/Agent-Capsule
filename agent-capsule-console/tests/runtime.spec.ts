@@ -29,6 +29,22 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(graph).toBeVisible();
   await expect(graph.getByText("payments.traceryx.local", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Founder and enterprise readiness" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create external review link" })).toBeDisabled();
+  const earlyShareResponse = await page.request.post("/api/traceryx/reviewer-share");
+  expect(earlyShareResponse.status()).toBe(409);
+  const earlySharePayload = await earlyShareResponse.json();
+  expect(earlySharePayload.checklist.some((item: { id: string; status: string }) => item.id === "containment-run" && item.status === "missing")).toBeTruthy();
+
+  await page.getByLabel("Scenario").selectOption("prompt-injection");
+  const containmentRunResponsePromise = page.waitForResponse((response) => response.url().includes("/api/traceryx/runs") && response.request().method() === "POST");
+  await page.getByRole("button", { name: /Run protected agent/ }).click();
+  const containmentRunResponse = await containmentRunResponsePromise;
+  expect(containmentRunResponse.ok()).toBeTruthy();
+  const containmentRunPayload = await containmentRunResponse.json();
+  expect(containmentRunPayload.run.status).toBe("blocked");
+  await expect(page.getByText("At least one run proves a blocked boundary action.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create external review link" })).toBeEnabled();
+
   await page.getByLabel("Company").fill(company);
   await page.getByLabel("Blocker").fill("Need proof that blocked tool calls are persisted for security review.");
   await page.getByLabel("Requested proof").fill("Show a signed evidence packet and public verification URL.");
@@ -52,10 +68,13 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(reviewerPacketResponse.ok()).toBeTruthy();
   const reviewerPacket = await reviewerPacketResponse.json();
   expect(reviewerPacket.schema).toBe("traceryx.reviewer_packet.v1");
-  expect(reviewerPacket.generatedFrom.runs).toBeGreaterThan(0);
+  expect(reviewerPacket.generatedFrom.runs).toBeGreaterThan(1);
   expect(reviewerPacket.generatedFrom.resolvedFeedback).toBeGreaterThan(0);
   expect(reviewerPacket.generatedFrom.reviewerSignal.blockedCount).toBeGreaterThan(0);
   expect(reviewerPacket.generatedFrom.reviewerSignal.averageReadinessScore).toBeGreaterThan(0);
+  expect(reviewerPacket.generatedFrom.scenarioCoverage.allowedRuns).toBeGreaterThan(0);
+  expect(reviewerPacket.generatedFrom.scenarioCoverage.containmentRuns).toBeGreaterThan(0);
+  expect(reviewerPacket.generatedFrom.launchChecklist.every((item: { status: string }) => item.status === "ready")).toBeTruthy();
   expect(reviewerPacket.runs[0].evidence.publicVerifyPath).toMatch(/\/runtime\/verify\//);
   expect(reviewerPacket.reviewerFeedback.some((item: { company: string; status: string; resolution?: string; verdict?: string; readinessScore?: number }) => item.company === company && item.status === "resolved" && item.resolution === resolution && item.verdict === "blocked" && item.readinessScore === 2)).toBeTruthy();
   expect(reviewerPacket.humanOnlyGaps).toContain("A published SOC 2 Type II report is not claimed by this runtime packet.");
@@ -69,6 +88,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(shareList.shares[0].tokenHash).toBeUndefined();
   await page.goto(externalReviewHref!);
   await expect(page.getByRole("heading", { name: "External TracerYX review" })).toBeVisible();
+  await expect(page.getByText("Allowed run").first()).toBeVisible();
+  await expect(page.getByText("Containment run").first()).toBeVisible();
   const externalCompany = `Outside Buyer ${testInfo.project.name}-${Date.now()}`;
   await page.getByLabel("Company").fill(externalCompany);
   await page.getByLabel("Blocker").fill("Need the review link to work without an internal dashboard login.");

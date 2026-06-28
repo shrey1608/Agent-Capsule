@@ -5,6 +5,7 @@ import {
   listReviewerFeedback,
   listRuntimeRuns
 } from "@/lib/traceryx/store";
+import { buildReviewLaunchChecklist, summarizeScenarioCoverage } from "@/lib/traceryx/review-readiness";
 import type { ReviewerFeedback } from "@/lib/traceryx/types";
 
 export async function buildReviewerPacket(orgId: string, options?: {
@@ -20,6 +21,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
   ]);
   const evidenceByRun = new Map(evidencePackets.map((packet) => [packet.runId, packet]));
   const feedbackSummary = summarizeReviewerFeedback(reviewerFeedback);
+  const scenarioCoverage = summarizeScenarioCoverage(runs);
   return {
     schema: "traceryx.reviewer_packet.v1",
     generatedAt: new Date().toISOString(),
@@ -45,7 +47,9 @@ export async function buildReviewerPacket(orgId: string, options?: {
       reviewerFeedback: reviewerFeedback.length,
       openFeedback: reviewerFeedback.filter((item) => item.status !== "resolved").length,
       resolvedFeedback: reviewerFeedback.filter((item) => item.status === "resolved").length,
-      reviewerSignal: feedbackSummary
+      reviewerSignal: feedbackSummary,
+      scenarioCoverage,
+      launchChecklist: buildReviewLaunchChecklist(runs, evidencePackets)
     },
     runs: runs.map((run) => {
       const evidencePacket = evidenceByRun.get(run.id);

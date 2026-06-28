@@ -43,6 +43,9 @@ export default async function ExternalReviewPage({ params }: { params: Promise<{
           <div className="mt-4 grid grid-cols-2 gap-3 max-lg:grid-cols-1">
             {runs.length ? runs.map((run) => <article className="rounded-lg border p-4" key={run.id}><div className="flex flex-wrap items-center justify-between gap-2"><strong>{run.agentName}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{run.status}</span></div><p className="mt-2 text-sm text-slate-600">{run.summary}</p><p className="mt-2 text-xs text-slate-500">{run.toolCallCount} tool calls - {run.egressLedger.length} destinations - {run.spanCount} spans</p>{run.evidence ? <a className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-emerald-700" href={run.evidence.publicVerifyPath}>Public verify <ArrowRight size={14} /></a> : null}</article>) : <p className="rounded-lg border border-dashed p-4 text-slate-500">No persisted runtime runs are available yet.</p>}
           </div>
+          <div className="mt-4 grid grid-cols-3 gap-3 max-lg:grid-cols-1">
+            {packet.generatedFrom.launchChecklist.map((item) => <article className="rounded-lg border p-3" key={item.id}><strong>{item.label}</strong><p className={item.status === "ready" ? "text-emerald-700" : "text-red-700"}>{item.status}</p><small className="text-slate-500">{item.detail}</small></article>)}
+          </div>
         </div>
         <section className="grid grid-cols-2 gap-4 max-lg:grid-cols-1">
           <div className="rounded-lg border bg-white/85 p-5"><p className="font-mono text-xs font-semibold uppercase text-emerald-700">Controls</p><h2 className="mt-1 text-2xl font-semibold">What this packet can prove</h2><div className="mt-4 grid gap-3">{packet.reviewerChecklist.map((item) => <div className="flex gap-3 rounded-lg border p-3" key={item}><FileCheck2 className="mt-0.5 text-emerald-700" size={18} /><span className="text-sm text-slate-700">{item}</span></div>)}</div></div>
