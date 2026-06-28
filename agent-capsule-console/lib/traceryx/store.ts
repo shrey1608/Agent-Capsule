@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { generateEd25519KeyPair, id } from "@/lib/traceryx/crypto";
@@ -16,6 +16,14 @@ function dataPath() {
   const namespace = (process.env.TRACERYX_RUNTIME_DATA_NAMESPACE ?? "default").replace(/[^a-z0-9._-]/gi, "_");
   const dir = path.join(/*turbopackIgnore: true*/ process.cwd(), ".traceryx-runtime", namespace);
   return { dir, file: path.join(/*turbopackIgnore: true*/ dir, "data.json") };
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isNodeError(error: unknown): error is NodeJS.ErrnoException {
+  return error instanceof Error && "code" in error;
 }
 
 async function initialData(): Promise<RuntimeData> {
@@ -60,33 +68,69 @@ function normalizeRuntimeData(data: RuntimeData): RuntimeData {
   };
 }
 
-async function ensureDataFile() {
-  const paths = dataPath();
-  await mkdir(paths.dir, { recursive: true });
-  try {
-    await readFile(/*turbopackIgnore: true*/ paths.file, "utf8");
-  } catch {
-    await writeFile(/*turbopackIgnore: true*/ paths.file, JSON.stringify(await initialData(), null, 2));
+async function acquireDataLock(dir: string) {
+  const lockDir = path.join(/*turbopackIgnore: true*/ dir, ".data.lock");
+  const startedAt = Date.now();
+  while (true) {
+    try {
+      await mkdir(/*turbopackIgnore: true*/ lockDir);
+      return async () => {
+        await rm(/*turbopackIgnore: true*/ lockDir, { recursive: true, force: true });
+      };
+    } catch (error) {
+      if (!isNodeError(error) || error.code !== "EEXIST") throw error;
+      if (Date.now() - startedAt > 15_000) throw new Error("Timed out waiting for the TracerYX runtime data lock.");
+      await sleep(25);
+    }
   }
 }
 
-export async function readRuntimeData(): Promise<RuntimeData> {
-  await ensureDataFile();
-  return normalizeRuntimeData(JSON.parse(await readFile(/*turbopackIgnore: true*/ dataPath().file, "utf8")) as RuntimeData);
-}
-
-async function writeRuntimeData(data: RuntimeData) {
+async function withDataLock<T>(work: (paths: ReturnType<typeof dataPath>) => Promise<T>) {
   const paths = dataPath();
   await mkdir(paths.dir, { recursive: true });
-  await writeFile(/*turbopackIgnore: true*/ paths.file, JSON.stringify(data, null, 2));
+  const release = await acquireDataLock(paths.dir);
+  try {
+    return await work(paths);
+  } finally {
+    await release();
+  }
+}
+
+async function ensureDataFileUnlocked(paths: ReturnType<typeof dataPath>) {
+  try {
+    await readFile(/*turbopackIgnore: true*/ paths.file, "utf8");
+  } catch (error) {
+    if (!isNodeError(error) || error.code !== "ENOENT") throw error;
+    await writeRuntimeDataUnlocked(await initialData(), paths);
+  }
+}
+
+async function readRuntimeDataUnlocked(paths: ReturnType<typeof dataPath>): Promise<RuntimeData> {
+  await ensureDataFileUnlocked(paths);
+  return normalizeRuntimeData(JSON.parse(await readFile(/*turbopackIgnore: true*/ paths.file, "utf8")) as RuntimeData);
+}
+
+async function writeRuntimeDataUnlocked(data: RuntimeData, paths: ReturnType<typeof dataPath>) {
+  const tmpFile = path.join(
+    /*turbopackIgnore: true*/ paths.dir,
+    `data.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`
+  );
+  await writeFile(/*turbopackIgnore: true*/ tmpFile, JSON.stringify(data, null, 2));
+  await rename(/*turbopackIgnore: true*/ tmpFile, /*turbopackIgnore: true*/ paths.file);
+}
+
+export async function readRuntimeData(): Promise<RuntimeData> {
+  return withDataLock((paths) => readRuntimeDataUnlocked(paths));
 }
 
 export async function mutateRuntimeData<T>(mutator: (data: RuntimeData) => T | Promise<T>) {
   const next = queue.then(async () => {
-    const data = await readRuntimeData();
-    const result = await mutator(data);
-    await writeRuntimeData(data);
-    return result;
+    return withDataLock(async (paths) => {
+      const data = await readRuntimeDataUnlocked(paths);
+      const result = await mutator(data);
+      await writeRuntimeDataUnlocked(data, paths);
+      return result;
+    });
   });
   queue = next.catch(() => undefined);
   return next;

@@ -181,7 +181,10 @@ export function RuntimeDashboard({
                 <p className="font-mono text-xs font-semibold uppercase text-emerald-700">Reviewer loop</p>
                 <h2 className="text-2xl font-semibold">Founder and enterprise readiness</h2>
               </div>
-              <span className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold"><ListChecks size={16} />{readiness.filter((item) => item.status === "ready").length}/{readiness.length} ready</span>
+              <div className="flex flex-wrap justify-end gap-2">
+                <a className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold" href="/api/traceryx/reviewer-packet"><ArrowDownToLine size={16} />Download reviewer packet</a>
+                <span className="inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-sm font-semibold"><ListChecks size={16} />{readiness.filter((item) => item.status === "ready").length}/{readiness.length} ready</span>
+              </div>
             </div>
             <div className="grid grid-cols-3 gap-3 max-lg:grid-cols-1">
               {readiness.map((item) => <article className="rounded-lg border p-4" key={item.label}><strong>{item.label}</strong><p className={item.status === "ready" ? "text-emerald-700" : item.status === "human" ? "text-amber-700" : "text-red-700"}>{item.status}</p><small className="text-slate-500">{item.detail}</small></article>)}

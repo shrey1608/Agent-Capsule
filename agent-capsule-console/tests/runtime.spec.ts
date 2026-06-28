@@ -10,6 +10,7 @@ test("runtime marketing page is separate from the local review console", async (
 
 test("runtime user can run an agent and verify signed evidence", async ({ page }, testInfo) => {
   const email = `runtime-${testInfo.project.name}-${Date.now()}@example.com`;
+  const company = `Acme Agent Platform ${testInfo.project.name}-${Date.now()}`;
 
   await page.goto("/runtime/signup");
   await page.getByLabel("Name").fill("Runtime Reviewer");
@@ -27,11 +28,20 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(graph).toBeVisible();
   await expect(graph.getByText("payments.traceryx.local", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Founder and enterprise readiness" })).toBeVisible();
-  await page.getByLabel("Company").fill("Acme Agent Platform");
+  await page.getByLabel("Company").fill(company);
   await page.getByLabel("Blocker").fill("Need proof that blocked tool calls are persisted for security review.");
   await page.getByLabel("Requested proof").fill("Show a signed evidence packet and public verification URL.");
   await page.getByRole("button", { name: "Save reviewer blocker" }).click();
-  await expect(page.getByText("Acme Agent Platform")).toBeVisible();
+  await expect(page.getByText(company).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Download reviewer packet" })).toBeVisible();
+  const reviewerPacketResponse = await page.request.get("/api/traceryx/reviewer-packet");
+  expect(reviewerPacketResponse.ok()).toBeTruthy();
+  const reviewerPacket = await reviewerPacketResponse.json();
+  expect(reviewerPacket.schema).toBe("traceryx.reviewer_packet.v1");
+  expect(reviewerPacket.generatedFrom.runs).toBeGreaterThan(0);
+  expect(reviewerPacket.runs[0].evidence.publicVerifyPath).toMatch(/\/runtime\/verify\//);
+  expect(reviewerPacket.reviewerFeedback.some((item: { company: string }) => item.company === company)).toBeTruthy();
+  expect(reviewerPacket.humanOnlyGaps).toContain("A published SOC 2 Type II report is not claimed by this runtime packet.");
 
   await page.getByRole("link", { name: /Public verify/ }).click();
   await expect(page).toHaveURL(/\/runtime\/verify\//);
