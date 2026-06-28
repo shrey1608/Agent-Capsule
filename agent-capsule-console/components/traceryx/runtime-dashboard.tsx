@@ -1,16 +1,19 @@
 "use client";
 
-import { ArrowDownToLine, FileCheck2, GitBranch, KeyRound, ListChecks, LogOut, MessageSquare, Play, ShieldAlert, ShieldCheck } from "lucide-react";
+import { ArrowDownToLine, ExternalLink, FileCheck2, GitBranch, KeyRound, Link2, ListChecks, LogOut, MessageSquare, Play, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { LineageFlow } from "@/components/traceryx/lineage-flow";
-import type { BoundaryPolicy, EvidencePacket, ReviewerFeedback, RuntimeRun, RuntimeScenario, RuntimeSession } from "@/lib/traceryx/types";
+import type { BoundaryPolicy, EvidencePacket, ReviewerFeedback, ReviewerShare, RuntimeRun, RuntimeScenario, RuntimeSession } from "@/lib/traceryx/types";
+
+type ReviewerShareSummary = Omit<ReviewerShare, "tokenHash">;
 
 export function RuntimeDashboard({
   session,
   initialRuns,
   initialPackets,
   initialFeedback,
+  initialShares,
   scenarios,
   policy,
   keyId
@@ -19,6 +22,7 @@ export function RuntimeDashboard({
   initialRuns: RuntimeRun[];
   initialPackets: EvidencePacket[];
   initialFeedback: ReviewerFeedback[];
+  initialShares: ReviewerShareSummary[];
   scenarios: RuntimeScenario[];
   policy: BoundaryPolicy;
   keyId: string;
@@ -30,9 +34,12 @@ export function RuntimeDashboard({
   const [running, setRunning] = useState(false);
   const [savingPolicy, setSavingPolicy] = useState(false);
   const [submittingFeedback, setSubmittingFeedback] = useState(false);
+  const [creatingShare, setCreatingShare] = useState(false);
   const [error, setError] = useState("");
   const [policyState, setPolicyState] = useState(policy);
   const [feedback, setFeedback] = useState(initialFeedback);
+  const [shares, setShares] = useState<ReviewerShareSummary[]>(initialShares);
+  const [shareLinks, setShareLinks] = useState<Record<string, string>>({});
   const [feedbackForm, setFeedbackForm] = useState<{
     role: ReviewerFeedback["role"];
     company: string;
@@ -117,6 +124,24 @@ export function RuntimeDashboard({
     setFeedbackForm((current) => ({ ...current, blocker: "", requestedProof: "" }));
   }
 
+  async function createExternalReviewLink() {
+    setCreatingShare(true);
+    setError("");
+    const response = await fetch("/api/traceryx/reviewer-share", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ label: `External review ${formatRuntimeDate(new Date().toISOString())}`, expiresInDays: 14 })
+    });
+    const payload = (await response.json()) as { share?: ReviewerShareSummary; reviewPath?: string; error?: string };
+    setCreatingShare(false);
+    if (!response.ok || !payload.share || !payload.reviewPath) {
+      setError(payload.error ?? "Could not create external review link.");
+      return;
+    }
+    setShares((current) => [payload.share!, ...current.filter((share) => share.id !== payload.share!.id)]);
+    setShareLinks((current) => ({ ...current, [payload.share!.id]: payload.reviewPath! }));
+  }
+
   return (
     <main className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-amber-50 text-slate-950">
       <div className="grid min-h-screen grid-cols-[248px_1fr] max-lg:grid-cols-1">
@@ -182,6 +207,7 @@ export function RuntimeDashboard({
                 <h2 className="text-2xl font-semibold">Founder and enterprise readiness</h2>
               </div>
               <div className="flex flex-wrap justify-end gap-2">
+                <button className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold" onClick={createExternalReviewLink} disabled={creatingShare}><Link2 size={16} />{creatingShare ? "Creating link" : "Create external review link"}</button>
                 <a className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold" href="/api/traceryx/reviewer-packet"><ArrowDownToLine size={16} />Download reviewer packet</a>
                 <span className="inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-sm font-semibold"><ListChecks size={16} />{readiness.filter((item) => item.status === "ready").length}/{readiness.length} ready</span>
               </div>
@@ -202,6 +228,10 @@ export function RuntimeDashboard({
               <div className="grid content-start gap-3">
                 {feedback.length ? feedback.map((item) => <article className="rounded-lg border p-4" key={item.id}><div className="flex items-center justify-between gap-3"><strong>{item.company}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{item.priority}</span></div><p className="mt-2 text-sm text-slate-700">{item.blocker}</p><p className="mt-2 text-xs text-slate-500">Needs: {item.requestedProof}</p><small className="text-slate-500">{item.role} - {formatRuntimeDate(item.createdAt)}</small></article>) : <p className="rounded-lg border border-dashed p-4 text-slate-500">No reviewer blockers captured yet.</p>}
               </div>
+            </div>
+            <div className="mt-5 grid gap-3">
+              <h3 className="text-lg font-semibold">External review links</h3>
+              {shares.length ? shares.slice(0, 4).map((share) => <article className="rounded-lg border p-4" key={share.id}><div className="flex flex-wrap items-center justify-between gap-3"><div><strong>{share.label}</strong><p className="text-xs text-slate-500">Expires {formatRuntimeDate(share.expiresAt)}{share.lastViewedAt ? ` - last viewed ${formatRuntimeDate(share.lastViewedAt)}` : ""}</p></div>{shareLinks[share.id] ? <a className="inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-sm font-semibold text-emerald-700" href={shareLinks[share.id]}><ExternalLink size={15} />Open external review link</a> : <span className="rounded-lg border px-3 py-2 text-xs text-slate-500">Generate a new link to reveal its token.</span>}</div></article>) : <p className="rounded-lg border border-dashed p-4 text-slate-500">No external review links created yet.</p>}
             </div>
           </section>
 

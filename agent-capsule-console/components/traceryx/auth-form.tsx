@@ -1,12 +1,10 @@
 "use client";
 
 import { ArrowRight, ShieldCheck } from "lucide-react";
-import { useRouter } from "next/navigation";
 import type { FormEvent } from "react";
 import { useState } from "react";
 
 export function RuntimeAuthForm({ mode }: { mode: "login" | "signup" }) {
-  const router = useRouter();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -26,8 +24,7 @@ export function RuntimeAuthForm({ mode }: { mode: "login" | "signup" }) {
       setError(payload.error ?? "Authentication failed.");
       return;
     }
-    router.push("/runtime/dashboard");
-    router.refresh();
+    window.location.href = "/runtime/dashboard";
   }
 
   return (

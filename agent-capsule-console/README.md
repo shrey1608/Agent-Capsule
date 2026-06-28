@@ -45,7 +45,7 @@ TRACERYX_JWT_SECRET=local-runtime-secret \
 npm run dev -- --port 3021
 ```
 
-Open `http://127.0.0.1:3021/runtime`, create a workspace, run a protected agent, inspect the lineage graph, submit a reviewer blocker, download the signed evidence packet, download the reviewer packet, and open the public verify link.
+Open `http://127.0.0.1:3021/runtime`, create a workspace, run a protected agent, inspect the lineage graph, create an external review link, submit a reviewer blocker, download the signed evidence packet, download the reviewer packet, and open the public verify link.
 
 The reviewer packet is available from the dashboard and from:
 
@@ -54,6 +54,8 @@ The reviewer packet is available from the dashboard and from:
 ```
 
 It is generated from persisted runs, signed evidence hashes, public verification paths, policy settings, and captured reviewer blockers. It intentionally excludes password hashes, private signing keys, raw prompts, and raw tool payloads.
+
+External reviewers can use tokenized links under `/runtime/review/<token>` to inspect safe run evidence and submit blockers without a workspace login. The token is shown only when the link is created; generate a fresh link when you need to send another reviewer.
 
 For provider-backed tool-loop execution, configure `VERCEL_OIDC_TOKEN` or `AI_GATEWAY_API_KEY`. Set `TRACERYX_MODEL` when you need a specific AI Gateway model. Without provider credentials, hosted production should fail closed instead of silently pretending that an LLM ran.
 

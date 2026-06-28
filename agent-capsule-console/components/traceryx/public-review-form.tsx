@@ -1,0 +1,59 @@
+"use client";
+
+import { Send } from "lucide-react";
+import { useState } from "react";
+
+import type { ReviewerFeedback } from "@/lib/traceryx/types";
+
+export function PublicReviewForm({ token }: { token: string }) {
+  const [form, setForm] = useState<{
+    role: ReviewerFeedback["role"];
+    company: string;
+    blocker: string;
+    requestedProof: string;
+    priority: ReviewerFeedback["priority"];
+  }>({
+    role: "ciso-buyer",
+    company: "",
+    blocker: "",
+    requestedProof: "",
+    priority: "high"
+  });
+  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [error, setError] = useState("");
+
+  async function submit() {
+    setStatus("saving");
+    setError("");
+    const response = await fetch(`/api/traceryx/reviewer-share/${encodeURIComponent(token)}/feedback`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(form)
+    });
+    const payload = (await response.json()) as { error?: string };
+    if (!response.ok) {
+      setStatus("error");
+      setError(payload.error ?? "Feedback submission failed.");
+      return;
+    }
+    setStatus("saved");
+    setForm((current) => ({ ...current, blocker: "", requestedProof: "" }));
+  }
+
+  return (
+    <section className="rounded-lg border bg-white/85 p-5">
+      <p className="font-mono text-xs font-semibold uppercase text-emerald-700">Reviewer response</p>
+      <h2 className="mt-1 text-2xl font-semibold">Tell the team what blocks approval.</h2>
+      <div className="mt-4 grid grid-cols-2 gap-3 max-md:grid-cols-1">
+        <label className="grid gap-1 text-sm font-semibold">Reviewer role<select className="h-10 rounded-lg border px-2" value={form.role} onChange={(event) => setForm((current) => ({ ...current, role: event.target.value as ReviewerFeedback["role"] }))}><option value="ciso-buyer">CISO buyer</option><option value="startup-founder">Startup founder</option><option value="platform-engineer">Agent-platform founder</option><option value="security-reviewer">Security reviewer</option><option value="procurement">Procurement</option></select></label>
+        <label className="grid gap-1 text-sm font-semibold">Company<input className="h-10 rounded-lg border px-2" value={form.company} onChange={(event) => setForm((current) => ({ ...current, company: event.target.value }))} /></label>
+        <label className="grid gap-1 text-sm font-semibold">Priority<select className="h-10 rounded-lg border px-2" value={form.priority} onChange={(event) => setForm((current) => ({ ...current, priority: event.target.value as ReviewerFeedback["priority"] }))}><option value="critical">critical</option><option value="high">high</option><option value="medium">medium</option></select></label>
+        <label className="grid gap-1 text-sm font-semibold">Requested proof<input className="h-10 rounded-lg border px-2" value={form.requestedProof} onChange={(event) => setForm((current) => ({ ...current, requestedProof: event.target.value }))} /></label>
+        <label className="col-span-2 grid gap-1 text-sm font-semibold max-md:col-span-1">Blocker<textarea className="min-h-28 rounded-lg border p-2" value={form.blocker} onChange={(event) => setForm((current) => ({ ...current, blocker: event.target.value }))} /></label>
+      </div>
+      <button className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-slate-950 px-4 font-semibold text-white disabled:opacity-60" onClick={submit} disabled={status === "saving"}><Send size={16} />{status === "saving" ? "Saving feedback" : "Submit feedback"}</button>
+      {status === "saved" ? <p className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-800">Feedback recorded. The product team can now see this blocker in the runtime workspace.</p> : null}
+      {status === "error" ? <p className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">{error}</p> : null}
+    </section>
+  );
+}

@@ -42,8 +42,26 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(reviewerPacket.runs[0].evidence.publicVerifyPath).toMatch(/\/runtime\/verify\//);
   expect(reviewerPacket.reviewerFeedback.some((item: { company: string }) => item.company === company)).toBeTruthy();
   expect(reviewerPacket.humanOnlyGaps).toContain("A published SOC 2 Type II report is not claimed by this runtime packet.");
+  const verifyHref = await page.getByRole("link", { name: /Public verify/ }).getAttribute("href");
+  await page.getByRole("button", { name: "Create external review link" }).click();
+  const externalReviewLink = page.getByRole("link", { name: "Open external review link" }).first();
+  await expect(externalReviewLink).toBeVisible();
+  const externalReviewHref = await externalReviewLink.getAttribute("href");
+  expect(externalReviewHref).toMatch(/\/runtime\/review\//);
+  const shareList = await (await page.request.get("/api/traceryx/reviewer-share")).json();
+  expect(shareList.shares[0].tokenHash).toBeUndefined();
+  await page.goto(externalReviewHref!);
+  await expect(page.getByRole("heading", { name: "External TracerYX review" })).toBeVisible();
+  const externalCompany = `Outside Buyer ${testInfo.project.name}-${Date.now()}`;
+  await page.getByLabel("Company").fill(externalCompany);
+  await page.getByLabel("Blocker").fill("Need the review link to work without an internal dashboard login.");
+  await page.getByLabel("Requested proof").fill("Public review page and signed evidence verification.");
+  await page.getByRole("button", { name: "Submit feedback" }).click();
+  await expect(page.getByText("Feedback recorded.")).toBeVisible();
+  const packetAfterExternalFeedback = await (await page.request.get("/api/traceryx/reviewer-packet")).json();
+  expect(packetAfterExternalFeedback.reviewerFeedback.some((item: { company: string; source?: string }) => item.company === externalCompany && item.source === "external-review")).toBeTruthy();
 
-  await page.getByRole("link", { name: /Public verify/ }).click();
+  await page.goto(verifyHref!);
   await expect(page).toHaveURL(/\/runtime\/verify\//);
   await expect(page.getByRole("heading", { name: "Evidence packet verified" })).toBeVisible();
   await expect(page.getByText("Ed25519", { exact: true })).toBeVisible();

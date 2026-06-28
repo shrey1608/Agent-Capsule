@@ -34,6 +34,7 @@ export async function POST(request: Request) {
       id: id("fb"),
       orgId: session.orgId,
       userId: session.userId,
+      source: "dashboard",
       role: body.role,
       company: body.company,
       blocker: body.blocker,

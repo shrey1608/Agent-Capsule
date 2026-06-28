@@ -1,9 +1,9 @@
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { generateEd25519KeyPair, id } from "@/lib/traceryx/crypto";
+import { generateEd25519KeyPair, id, randomToken, sha256 } from "@/lib/traceryx/crypto";
 import { defaultPolicy } from "@/lib/traceryx/policy";
-import type { EvidencePacket, ReviewerFeedback, RuntimeData, RuntimeRun, RuntimeUser } from "@/lib/traceryx/types";
+import type { EvidencePacket, ReviewerFeedback, ReviewerRole, ReviewerShare, RuntimeData, RuntimeRun, RuntimeUser } from "@/lib/traceryx/types";
 import type { BoundaryPolicy } from "@/lib/traceryx/types";
 
 let queue: Promise<unknown> = Promise.resolve();
@@ -41,6 +41,7 @@ async function initialData(): Promise<RuntimeData> {
     runs: [],
     evidencePackets: [],
     reviewerFeedback: [],
+    reviewerShares: [],
     signingKey: {
       keyId: "traceryx-ed25519-local",
       publicKeyPem: key.publicKeyPem,
@@ -64,7 +65,8 @@ function normalizeRuntimeData(data: RuntimeData): RuntimeData {
         }],
     runs: data.runs ?? [],
     evidencePackets: data.evidencePackets ?? [],
-    reviewerFeedback: data.reviewerFeedback ?? []
+    reviewerFeedback: data.reviewerFeedback ?? [],
+    reviewerShares: data.reviewerShares ?? []
   };
 }
 
@@ -227,6 +229,83 @@ export async function listReviewerFeedback(orgId: string) {
 export async function saveReviewerFeedback(feedback: ReviewerFeedback) {
   await mutateRuntimeData((data) => {
     data.reviewerFeedback.unshift(feedback);
+  });
+}
+
+export async function listReviewerShares(orgId: string) {
+  const data = await readRuntimeData();
+  return data.reviewerShares.filter((share) => share.orgId === orgId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function createReviewerShare(input: {
+  orgId: string;
+  createdByUserId: string;
+  label?: string;
+  expiresInDays?: number;
+}) {
+  const token = randomToken();
+  const share = await mutateRuntimeData<ReviewerShare>((data) => {
+    const createdAt = now();
+    const expiresInDays = Math.min(Math.max(input.expiresInDays ?? 14, 1), 90);
+    const reviewerShare: ReviewerShare = {
+      id: id("shr"),
+      orgId: input.orgId,
+      createdByUserId: input.createdByUserId,
+      label: input.label?.trim() || `External review ${createdAt.slice(0, 10)}`,
+      tokenHash: sha256(token),
+      createdAt,
+      expiresAt: new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000).toISOString()
+    };
+    data.reviewerShares.unshift(reviewerShare);
+    return reviewerShare;
+  });
+  return { share, token };
+}
+
+function isReviewerShareActive(share: ReviewerShare) {
+  return !share.disabledAt && Date.parse(share.expiresAt) > Date.now();
+}
+
+export async function getReviewerShareByToken(token: string) {
+  const data = await readRuntimeData();
+  const tokenHash = sha256(token);
+  return data.reviewerShares.find((share) => share.tokenHash === tokenHash && isReviewerShareActive(share)) ?? null;
+}
+
+export async function recordReviewerShareView(shareId: string) {
+  await mutateRuntimeData((data) => {
+    const share = data.reviewerShares.find((item) => item.id === shareId);
+    if (share) share.lastViewedAt = now();
+  });
+}
+
+export async function saveExternalReviewerFeedback(token: string, input: {
+  role: ReviewerRole;
+  company: string;
+  blocker: string;
+  requestedProof: string;
+  priority: ReviewerFeedback["priority"];
+}) {
+  return mutateRuntimeData<ReviewerFeedback | null>((data) => {
+    const share = data.reviewerShares.find((item) => item.tokenHash === sha256(token) && isReviewerShareActive(item));
+    if (!share) return null;
+    share.lastViewedAt = now();
+    const feedback: ReviewerFeedback = {
+      id: id("fb"),
+      orgId: share.orgId,
+      userId: `external:${share.id}`,
+      shareId: share.id,
+      source: "external-review",
+      role: input.role,
+      company: input.company,
+      blocker: input.blocker,
+      requestedProof: input.requestedProof,
+      priority: input.priority,
+      status: "open",
+      createdAt: now()
+    };
+    data.reviewerFeedback.unshift(feedback);
+    return feedback;
   });
 }
 

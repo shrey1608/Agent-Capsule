@@ -14,6 +14,10 @@ export function id(prefix: string) {
   return `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 18)}`;
 }
 
+export function randomToken(bytes = 24) {
+  return randomBytes(bytes).toString("base64url");
+}
+
 export function sha256(value: string | Buffer) {
   return createHash("sha256").update(value).digest("hex");
 }

@@ -177,6 +177,7 @@ export type RuntimeData = {
   runs: RuntimeRun[];
   evidencePackets: EvidencePacket[];
   reviewerFeedback: ReviewerFeedback[];
+  reviewerShares: ReviewerShare[];
   signingKey: SigningKeyRecord;
 };
 
@@ -193,6 +194,8 @@ export type ReviewerFeedback = {
   id: string;
   orgId: string;
   userId: string;
+  shareId?: string;
+  source?: "dashboard" | "external-review";
   role: ReviewerRole;
   company: string;
   blocker: string;
@@ -200,4 +203,16 @@ export type ReviewerFeedback = {
   priority: "critical" | "high" | "medium";
   status: "open" | "triaged";
   createdAt: string;
+};
+
+export type ReviewerShare = {
+  id: string;
+  orgId: string;
+  createdByUserId: string;
+  label: string;
+  tokenHash: string;
+  createdAt: string;
+  expiresAt: string;
+  lastViewedAt?: string;
+  disabledAt?: string;
 };
