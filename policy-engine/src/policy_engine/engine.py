@@ -265,7 +265,10 @@ def generate_privacy_map(trace: Dict[str, Any], policy: Dict[str, Any]) -> Dict[
         declared = destination_id in normalized["destinations"]
         destination_policy = normalized["destinations"].get(destination_id, {})
         destination_risk = registry_entry.get("risk") or destination_policy.get("risk") or "medium"
-        observed_data = _sorted_unique(_flatten(span.get("data_classes", []) for span in spans))
+        observed_data = _sorted_unique(
+            _flatten(span.get("data_classes", []) for span in spans)
+            + list(registry_entry.get("observed_data_classes", []) or [])
+        )
         egress_risk = classify_egress_risk(destination_risk, observed_data)
         decisions = [
             evaluate_policy(

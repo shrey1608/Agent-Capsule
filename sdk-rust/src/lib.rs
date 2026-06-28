@@ -1,13 +1,23 @@
+use aes::Aes128;
+use base64::{engine::general_purpose::URL_SAFE, Engine as _};
+use cbc::cipher::{block_padding::Pkcs7, BlockEncryptMut, KeyIvInit};
+use hmac::{Hmac, Mac};
+use rand::RngCore;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 use std::future::Future;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tracing::info_span;
 
-pub const SDK_VERSION: &str = "0.1.0-beta.1";
+type Aes128CbcEnc = cbc::Encryptor<Aes128>;
+type HmacSha256 = Hmac<Sha256>;
+
+pub const SDK_VERSION: &str = "0.1.0";
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Policy {
@@ -113,6 +123,7 @@ pub struct Capsule {
     policy: Policy,
     agent_name: String,
     agent_version: String,
+    trace_dir: Option<PathBuf>,
     run: Arc<Mutex<Option<RunContext>>>,
 }
 
@@ -123,6 +134,24 @@ struct RunContext {
     created_at: String,
     spans: Vec<Span>,
     destinations: BTreeMap<String, DestinationTrace>,
+    payloads: Vec<PayloadStoreRecord>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct PayloadIndexRecord {
+    pub payload_id: String,
+    pub trace_id: String,
+    pub run_id: String,
+    pub span_id: String,
+    pub kind: String,
+    pub content_hash: String,
+    pub path: String,
+}
+
+#[derive(Clone, Debug)]
+struct PayloadStoreRecord {
+    index: PayloadIndexRecord,
+    payload: Value,
 }
 
 #[derive(Debug)]
@@ -252,8 +281,14 @@ impl Capsule {
             policy,
             agent_name: agent_name.into(),
             agent_version: "0.1.0".to_string(),
+            trace_dir: None,
             run: Arc::new(Mutex::new(None)),
         }
+    }
+
+    pub fn with_trace_dir(mut self, trace_dir: impl Into<PathBuf>) -> Self {
+        self.trace_dir = Some(trace_dir.into());
+        self
     }
 
     pub async fn run<F, Fut, T>(&self, name: &str, body: F) -> T
@@ -261,15 +296,21 @@ impl Capsule {
         F: FnOnce() -> Fut,
         Fut: Future<Output = T>,
     {
+        let suffix = random_suffix();
         let context = RunContext {
-            run_id: format!("run_{}", safe_id(name)),
-            trace_id: format!("trc_{}", safe_id(name)),
+            run_id: format!("run_{}_{}", safe_id(name), suffix),
+            trace_id: format!("trc_{}_{}", safe_id(name), suffix),
             created_at: now_string(),
             spans: vec![],
             destinations: BTreeMap::new(),
+            payloads: vec![],
         };
         *self.run.lock().expect("run lock poisoned") = Some(context);
-        body().await
+        let output = body().await;
+        if let Some(trace_dir) = self.configured_trace_dir() {
+            self.write_trace_store_to(&trace_dir).expect("Agent Capsule trace store write failed");
+        }
+        output
     }
 
     pub async fn wrap_tool<F, Fut, T>(
@@ -317,6 +358,10 @@ impl Capsule {
         })
     }
 
+    pub fn write_trace_store(&self, trace_dir: impl AsRef<Path>) -> Result<PathBuf, TraceStoreError> {
+        self.write_trace_store_to(trace_dir.as_ref())
+    }
+
     async fn wrap<F, Fut, T>(
         &self,
         component_type: &str,
@@ -342,6 +387,7 @@ impl Capsule {
         let start = now_string();
         let mut status = "ok".to_string();
         let mut markers = vec![];
+        let mut guarded_payload = payload.clone();
         let result = if self.mode != "observe" && decision.action == "block" {
             status = "blocked".to_string();
             Err(CapsuleGuardError { message: decision.reason.clone() })
@@ -351,9 +397,13 @@ impl Capsule {
         } else {
             if self.mode != "observe" && decision.action == "redact" {
                 status = "redacted".to_string();
+                guarded_payload = redact_json(&payload, &decision.fields);
                 markers = decision.fields.iter().map(|field| format!("redact:{field}")).collect();
+            } else if self.mode != "observe" && decision.action == "allow_fields" {
+                guarded_payload = allow_fields_json(&payload, &decision.fields);
+                markers = decision.fields.iter().map(|field| format!("allow_fields:{field}")).collect();
             }
-            Ok(call(payload.clone()).await)
+            Ok(call(guarded_payload).await)
         };
 
         self.record(component_type, component_name, destination, payload, data_classes, decision, start, status, markers);
@@ -374,6 +424,20 @@ impl Capsule {
     ) {
         let mut lock = self.run.lock().expect("run lock poisoned");
         let run = lock.as_mut().expect("Agent Capsule operation requires an active run context");
+        let span_id = format!("spn_{}", random_suffix());
+        let payload_hash = content_hash(&payload);
+        run.payloads.push(PayloadStoreRecord {
+            index: PayloadIndexRecord {
+                payload_id: format!("{span_id}-input"),
+                trace_id: run.trace_id.clone(),
+                run_id: run.run_id.clone(),
+                span_id: span_id.clone(),
+                kind: "input".to_string(),
+                content_hash: payload_hash.clone(),
+                path: format!("payloads/{}/{span_id}-input.enc", run.trace_id),
+            },
+            payload: payload.clone(),
+        });
         let rule = self.policy.destinations.get(&destination.id);
         run.destinations.insert(destination.id.clone(), DestinationTrace {
             id: destination.id.clone(),
@@ -387,7 +451,7 @@ impl Capsule {
             observed_data_classes: data_classes.clone(),
         });
         run.spans.push(Span {
-            span_id: format!("spn_{}", monotonic_id()),
+            span_id,
             parent_span_id: None,
             component_type: component_type.to_string(),
             component_name: component_name.to_string(),
@@ -396,7 +460,7 @@ impl Capsule {
             status,
             payload_size_bytes: serde_json::to_vec(&payload).map(|raw| raw.len()).unwrap_or_default(),
             token_count: None,
-            content_hash: Some(content_hash(&payload)),
+            content_hash: Some(payload_hash),
             data_classes,
             destination_id: Some(destination.id),
             policy_decision: decision,
@@ -404,7 +468,37 @@ impl Capsule {
             redaction_markers: markers,
         });
     }
+
+    fn configured_trace_dir(&self) -> Option<PathBuf> {
+        if let Some(trace_dir) = &self.trace_dir {
+            return Some(trace_dir.clone());
+        }
+        std::env::var_os("AGENT_CAPSULE_TRACE_DIR").map(PathBuf::from)
+    }
+
+    fn write_trace_store_to(&self, trace_dir: &Path) -> Result<PathBuf, TraceStoreError> {
+        let trace = self.trace().ok_or_else(|| TraceStoreError("no run has completed".to_string()))?;
+        let payloads = self
+            .run
+            .lock()
+            .map_err(|_| TraceStoreError("run lock poisoned".to_string()))?
+            .as_ref()
+            .map(|run| run.payloads.clone())
+            .ok_or_else(|| TraceStoreError("no run has completed".to_string()))?;
+        write_trace_store(trace_dir, &trace, &payloads)
+    }
 }
+
+#[derive(Debug)]
+pub struct TraceStoreError(pub String);
+
+impl std::fmt::Display for TraceStoreError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for TraceStoreError {}
 
 fn classify_json_inner(value: &Value, field_name: &str, classes: &mut BTreeSet<String>) {
     if let Some(data_class) = field_name_data_class(field_name) {
@@ -499,12 +593,143 @@ fn risk_rank(risk: &str) -> i32 {
     }
 }
 
-fn now_string() -> String {
-    format!("{}Z", SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs())
+fn write_trace_store(trace_dir: &Path, trace: &Trace, payloads: &[PayloadStoreRecord]) -> Result<PathBuf, TraceStoreError> {
+    let metadata_path = trace_dir.join("metadata").join(format!("{}.json", trace.trace_id));
+    let index_path = trace_dir.join("payload-index").join(format!("{}.json", trace.trace_id));
+    fs::create_dir_all(metadata_path.parent().expect("metadata path has parent")).map_err(io_error)?;
+    fs::create_dir_all(index_path.parent().expect("index path has parent")).map_err(io_error)?;
+    let key = load_or_create_fernet_key(trace_dir)?;
+    let payload_index = payloads.iter().map(|record| record.index.clone()).collect::<Vec<_>>();
+    for record in payloads {
+        let payload_path = trace_dir.join(&record.index.path);
+        fs::create_dir_all(payload_path.parent().expect("payload path has parent")).map_err(io_error)?;
+        fs::write(&payload_path, encrypt_payload_sidecar(&key, trace, record)?).map_err(io_error)?;
+    }
+    fs::write(&metadata_path, serde_json::to_vec_pretty(trace).map_err(json_error)?).map_err(io_error)?;
+    fs::write(&index_path, serde_json::to_vec_pretty(&payload_index).map_err(json_error)?).map_err(io_error)?;
+    Ok(metadata_path)
 }
 
-fn monotonic_id() -> u128 {
-    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos()
+fn load_or_create_fernet_key(trace_dir: &Path) -> Result<Vec<u8>, TraceStoreError> {
+    if let Some(value) = std::env::var_os("AGENT_CAPSULE_TRACE_KEY") {
+        return decode_fernet_key(&value.to_string_lossy());
+    }
+    let key_path = trace_dir.join("keys").join("local.key");
+    if key_path.exists() {
+        return decode_fernet_key(&fs::read_to_string(&key_path).map_err(io_error)?.trim());
+    }
+    fs::create_dir_all(key_path.parent().expect("key path has parent")).map_err(io_error)?;
+    let mut key = vec![0_u8; 32];
+    rand::thread_rng().fill_bytes(&mut key);
+    fs::write(&key_path, format!("{}\n", URL_SAFE.encode(&key))).map_err(io_error)?;
+    Ok(key)
+}
+
+fn decode_fernet_key(value: &str) -> Result<Vec<u8>, TraceStoreError> {
+    let key = URL_SAFE.decode(value.as_bytes()).map_err(|error| TraceStoreError(format!("invalid Fernet key: {error}")))?;
+    if key.len() != 32 {
+        return Err(TraceStoreError("AGENT_CAPSULE_TRACE_KEY must be a url-safe base64 encoded 32-byte Fernet key".to_string()));
+    }
+    Ok(key)
+}
+
+fn encrypt_payload_sidecar(key: &[u8], trace: &Trace, record: &PayloadStoreRecord) -> Result<Vec<u8>, TraceStoreError> {
+    let signing_key = &key[0..16];
+    let encryption_key = &key[16..32];
+    let mut iv = [0_u8; 16];
+    rand::thread_rng().fill_bytes(&mut iv);
+    let plaintext = json!({
+        "payload_schema_version": 1,
+        "trace_id": trace.trace_id,
+        "run_id": trace.run_id,
+        "span_id": record.index.span_id,
+        "kind": record.index.kind,
+        "content_hash": record.index.content_hash,
+        "payload": record.payload,
+    });
+    let ciphertext = Aes128CbcEnc::new_from_slices(encryption_key, &iv)
+        .map_err(|error| TraceStoreError(format!("cipher init failed: {error}")))?
+        .encrypt_padded_vec_mut::<Pkcs7>(&serde_json::to_vec(&plaintext).map_err(json_error)?);
+    let mut body = vec![0x80];
+    body.extend_from_slice(&unix_seconds().to_be_bytes());
+    body.extend_from_slice(&iv);
+    body.extend_from_slice(&ciphertext);
+    let mut mac = <HmacSha256 as Mac>::new_from_slice(signing_key).map_err(|error| TraceStoreError(format!("hmac init failed: {error}")))?;
+    mac.update(&body);
+    let signature = mac.finalize().into_bytes();
+    body.extend_from_slice(&signature);
+    Ok(URL_SAFE.encode(body).into_bytes())
+}
+
+fn redact_json(value: &Value, fields: &[String]) -> Value {
+    redact_json_inner(value, &fields.iter().cloned().collect(), "")
+}
+
+fn redact_json_inner(value: &Value, fields: &BTreeSet<String>, field_name: &str) -> Value {
+    if !field_name.is_empty() {
+        if let Some(data_class) = field_name_data_class(field_name) {
+            if fields.contains(data_class) || fields.contains(field_name) {
+                return Value::String(format!("[redacted:{data_class}]"));
+            }
+        } else if fields.contains(field_name) {
+            return Value::String(format!("[redacted:{field_name}]"));
+        }
+    }
+    match value {
+        Value::Array(items) => Value::Array(items.iter().map(|item| redact_json_inner(item, fields, "")).collect()),
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(key, item)| (key.clone(), redact_json_inner(item, fields, key)))
+                .collect(),
+        ),
+        _ => value.clone(),
+    }
+}
+
+fn allow_fields_json(value: &Value, fields: &[String]) -> Value {
+    allow_fields_json_inner(value, &fields.iter().cloned().collect(), "")
+}
+
+fn allow_fields_json_inner(value: &Value, fields: &BTreeSet<String>, field_name: &str) -> Value {
+    if !field_name.is_empty() {
+        if let Some(data_class) = field_name_data_class(field_name) {
+            if !fields.contains(data_class) && !fields.contains(field_name) {
+                return Value::String("[redacted:allow_fields]".to_string());
+            }
+        }
+    }
+    match value {
+        Value::Array(items) => Value::Array(items.iter().map(|item| allow_fields_json_inner(item, fields, "")).collect()),
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .filter_map(|(key, item)| {
+                    if let Some(data_class) = field_name_data_class(key) {
+                        if !fields.contains(data_class) && !fields.contains(key) {
+                            return None;
+                        }
+                    }
+                    Some((key.clone(), allow_fields_json_inner(item, fields, key)))
+                })
+                .collect(),
+        ),
+        _ => value.clone(),
+    }
+}
+
+fn io_error(error: std::io::Error) -> TraceStoreError {
+    TraceStoreError(format!("trace store I/O failed: {error}"))
+}
+
+fn json_error(error: serde_json::Error) -> TraceStoreError {
+    TraceStoreError(format!("trace store JSON failed: {error}"))
+}
+
+fn now_string() -> String {
+    format!("{}Z", unix_seconds())
+}
+
+fn unix_seconds() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
 }
 
 fn safe_id(value: &str) -> String {
@@ -525,4 +750,10 @@ fn safe_id(value: &str) -> String {
 fn content_hash(value: &Value) -> String {
     let raw = serde_json::to_vec(value).unwrap_or_default();
     format!("sha256:{:x}", Sha256::digest(raw))
+}
+
+fn random_suffix() -> String {
+    let mut bytes = [0_u8; 6];
+    rand::thread_rng().fill_bytes(&mut bytes);
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }

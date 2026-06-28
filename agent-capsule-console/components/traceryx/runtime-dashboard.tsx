@@ -1,0 +1,334 @@
+"use client";
+
+import { ArrowDownToLine, FileCheck2, GitBranch, KeyRound, ListChecks, LogOut, MessageSquare, Play, ShieldAlert, ShieldCheck } from "lucide-react";
+import { useMemo, useState } from "react";
+
+import { LineageFlow } from "@/components/traceryx/lineage-flow";
+import type { BoundaryPolicy, EvidencePacket, ReviewerFeedback, RuntimeRun, RuntimeScenario, RuntimeSession } from "@/lib/traceryx/types";
+
+export function RuntimeDashboard({
+  session,
+  initialRuns,
+  initialPackets,
+  initialFeedback,
+  scenarios,
+  policy,
+  keyId
+}: {
+  session: RuntimeSession;
+  initialRuns: RuntimeRun[];
+  initialPackets: EvidencePacket[];
+  initialFeedback: ReviewerFeedback[];
+  scenarios: RuntimeScenario[];
+  policy: BoundaryPolicy;
+  keyId: string;
+}) {
+  const [runs, setRuns] = useState(initialRuns);
+  const [packets, setPackets] = useState(initialPackets);
+  const [selectedRunId, setSelectedRunId] = useState(initialRuns[0]?.id ?? "");
+  const [scenarioId, setScenarioId] = useState(scenarios[0]?.id ?? "");
+  const [running, setRunning] = useState(false);
+  const [savingPolicy, setSavingPolicy] = useState(false);
+  const [submittingFeedback, setSubmittingFeedback] = useState(false);
+  const [error, setError] = useState("");
+  const [policyState, setPolicyState] = useState(policy);
+  const [feedback, setFeedback] = useState(initialFeedback);
+  const [feedbackForm, setFeedbackForm] = useState<{
+    role: ReviewerFeedback["role"];
+    company: string;
+    blocker: string;
+    requestedProof: string;
+    priority: ReviewerFeedback["priority"];
+  }>({
+    role: "ciso-buyer",
+    company: "",
+    blocker: "",
+    requestedProof: "",
+    priority: "high"
+  });
+  const selectedRun = runs.find((run) => run.id === selectedRunId) ?? runs[0] ?? null;
+  const packetByRun = useMemo(() => new Map(packets.map((packet) => [packet.runId, packet])), [packets]);
+  const selectedPacket = selectedRun ? packetByRun.get(selectedRun.id) ?? null : null;
+  const controls = useMemo(() => aggregateControls(runs), [runs]);
+  const readiness = useMemo(() => buildReadiness(runs, packets, feedback), [runs, packets, feedback]);
+
+  async function startRun() {
+    setRunning(true);
+    setError("");
+    const response = await fetch("/api/traceryx/runs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ scenarioId })
+    });
+    const payload = (await response.json()) as { run?: RuntimeRun; evidencePacket?: EvidencePacket; error?: string };
+    setRunning(false);
+    if (!response.ok || !payload.run || !payload.evidencePacket) {
+      setError(payload.error ?? "Run failed.");
+      return;
+    }
+    setRuns((current) => [payload.run!, ...current.filter((run) => run.id !== payload.run!.id)]);
+    setPackets((current) => [payload.evidencePacket!, ...current.filter((packet) => packet.id !== payload.evidencePacket!.id)]);
+    setSelectedRunId(payload.run.id);
+  }
+
+  async function logout() {
+    await fetch("/api/traceryx/auth/logout", { method: "POST" });
+    window.location.href = "/runtime";
+  }
+
+  async function savePolicy() {
+    setSavingPolicy(true);
+    setError("");
+    const response = await fetch("/api/traceryx/policy", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        destinationAllowlist: policyState.destinationAllowlist,
+        piiEgress: policyState.piiEgress,
+        paymentEgress: policyState.paymentEgress,
+        actionCeilings: policyState.actionCeilings,
+        promptInjectionScreens: policyState.promptInjectionScreens
+      })
+    });
+    const payload = (await response.json()) as { policy?: BoundaryPolicy; error?: string };
+    setSavingPolicy(false);
+    if (!response.ok || !payload.policy) {
+      setError(payload.error ?? "Policy update failed.");
+      return;
+    }
+    setPolicyState(payload.policy);
+  }
+
+  async function submitFeedback() {
+    setSubmittingFeedback(true);
+    setError("");
+    const response = await fetch("/api/traceryx/reviewer-feedback", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(feedbackForm)
+    });
+    const payload = (await response.json()) as { feedback?: ReviewerFeedback; error?: string };
+    setSubmittingFeedback(false);
+    if (!response.ok || !payload.feedback) {
+      setError(payload.error ?? "Feedback submission failed.");
+      return;
+    }
+    setFeedback((current) => [payload.feedback!, ...current]);
+    setFeedbackForm((current) => ({ ...current, blocker: "", requestedProof: "" }));
+  }
+
+  return (
+    <main className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-amber-50 text-slate-950">
+      <div className="grid min-h-screen grid-cols-[248px_1fr] max-lg:grid-cols-1">
+        <aside className="sticky top-0 flex h-screen flex-col gap-5 border-r bg-white/75 p-5 backdrop-blur max-lg:relative max-lg:h-auto">
+          <a className="flex items-center gap-3 text-lg font-semibold" href="/runtime"><span className="h-9 w-9 rounded-lg bg-gradient-to-br from-emerald-700 via-blue-700 to-red-500" />TracerYX</a>
+          <nav className="grid gap-2 text-sm font-semibold text-slate-700">
+            <a className="flex items-center gap-2 rounded-lg px-3 py-2 hover:bg-emerald-50" href="#lineage"><GitBranch size={18} />Lineage</a>
+            <a className="flex items-center gap-2 rounded-lg px-3 py-2 hover:bg-emerald-50" href="#evidence"><FileCheck2 size={18} />Evidence</a>
+            <a className="flex items-center gap-2 rounded-lg px-3 py-2 hover:bg-emerald-50" href="#controls"><ShieldCheck size={18} />Controls</a>
+            <a className="flex items-center gap-2 rounded-lg px-3 py-2 hover:bg-emerald-50" href="#reviewers"><MessageSquare size={18} />Reviewers</a>
+            <a className="flex items-center gap-2 rounded-lg px-3 py-2 hover:bg-emerald-50" href="/runtime/trust"><KeyRound size={18} />Trust</a>
+          </nav>
+          <button className="mt-auto flex h-11 items-center justify-center gap-2 rounded-lg border bg-white font-semibold" onClick={logout}><LogOut size={18} />Sign out</button>
+        </aside>
+        <section className="mx-auto grid w-full max-w-6xl content-start gap-4 p-6">
+          <header className="flex items-start justify-between gap-4 max-md:grid">
+            <div>
+              <p className="font-mono text-xs font-semibold uppercase text-emerald-700">Authenticated runtime plane</p>
+              <h1 className="mt-2 max-w-3xl text-5xl font-semibold tracking-normal max-md:text-3xl">Watch, contain, and prove every agent boundary.</h1>
+            </div>
+            <div className="rounded-lg border bg-white/80 p-3 text-sm"><strong>{session.name}</strong><br /><span className="text-slate-500">{session.email}</span></div>
+          </header>
+
+          <section className="grid grid-cols-[1fr_auto_1fr] items-end gap-3 rounded-lg border bg-white/80 p-4 max-lg:grid-cols-1">
+            <label className="grid gap-2 text-sm font-semibold">Scenario<select className="h-11 rounded-lg border px-3" value={scenarioId} onChange={(event) => setScenarioId(event.target.value)}>{scenarios.map((scenario) => <option key={scenario.id} value={scenario.id}>{scenario.title}</option>)}</select></label>
+            <button className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 font-semibold text-white" onClick={startRun} disabled={running}><Play size={18} fill="currentColor" />{running ? "Running agent" : "Run protected agent"}</button>
+            {runs.length ? <label className="grid gap-2 text-sm font-semibold">Run<select className="h-11 rounded-lg border px-3" value={selectedRun?.id ?? ""} onChange={(event) => setSelectedRunId(event.target.value)}>{runs.map((run) => <option key={run.id} value={run.id}>{formatRuntimeDate(run.createdAt)} - {run.status}</option>)}</select></label> : null}
+          </section>
+          {error ? <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">{error}</p> : null}
+
+          <section className="grid grid-cols-4 gap-3 max-lg:grid-cols-2 max-sm:grid-cols-1">
+            <Metric label="Run status" value={selectedRun?.status ?? "No run"} />
+            <Metric label="Tool calls" value={String(selectedRun?.toolExecutions.length ?? 0)} />
+            <Metric label="Destinations" value={String(selectedRun?.egressLedger.length ?? 0)} />
+            <Metric label="Packet hash" value={selectedPacket?.canonicalHash.slice(0, 12) ?? "pending"} mono />
+          </section>
+
+          <section id="lineage" className="rounded-lg border bg-white/85 p-5">
+            <div className="mb-4 flex items-center justify-between gap-3 max-sm:grid"><div><p className="font-mono text-xs font-semibold uppercase text-emerald-700">Priority 1</p><h2 className="text-2xl font-semibold">Data-lineage flow graph</h2></div><span className="rounded-lg border px-3 py-2 text-sm font-semibold text-emerald-700">Real run data</span></div>
+            <LineageFlow run={selectedRun} />
+          </section>
+
+          <div className="grid grid-cols-[1fr_.8fr] gap-4 max-lg:grid-cols-1">
+            <section className="rounded-lg border bg-white/85 p-5">
+              <h2 className="mb-3 text-2xl font-semibold">Egress ledger</h2>
+              <div className="grid gap-3">{selectedRun?.egressLedger.length ? selectedRun.egressLedger.map((entry) => <article className="grid grid-cols-[24px_1fr] gap-3 rounded-lg border p-3" key={`${entry.destination}-${entry.disposition}`}>{entry.allowed ? <ShieldCheck className="text-emerald-700" size={18} /> : <ShieldAlert className="text-red-700" size={18} />}<div><strong>{entry.destination}</strong><p className="mb-1 text-sm text-slate-600">{entry.dataClasses.join(" / ")} - {entry.disposition} - {entry.count} event</p><small className="text-slate-500">{entry.reason}</small></div></article>) : <p className="text-slate-500">No egress recorded yet.</p>}</div>
+            </section>
+            <section id="evidence" className="rounded-lg border bg-white/85 p-5">
+              <h2 className="mb-3 text-2xl font-semibold">Signed evidence</h2>
+              {selectedPacket ? <div className="grid gap-3"><p className="break-all rounded-lg border bg-slate-50 p-3 font-mono text-xs">{selectedPacket.canonicalHash}</p><a className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border font-semibold" href={`/api/traceryx/evidence/${selectedPacket.id}/download`}><ArrowDownToLine size={18} />Download packet</a><a className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border font-semibold" href={`/runtime/verify/${selectedPacket.id}`}><ShieldCheck size={18} />Public verify</a><a className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border font-semibold" href={`/api/traceryx/runs/${selectedRun?.id}/otel`}><GitBranch size={18} />OTel export</a><small className="text-slate-500">Signed with {keyId}</small></div> : <p className="text-slate-500">Run the agent to generate a packet.</p>}
+            </section>
+          </div>
+
+          <section id="controls" className="rounded-lg border bg-white/85 p-5">
+            <div className="mb-4 flex items-center justify-between gap-3"><h2 className="text-2xl font-semibold">Compliance control posture</h2><span className="rounded-lg border px-3 py-2 text-sm">{runs.length} persisted runs</span></div>
+            <div className="grid grid-cols-4 gap-3 max-lg:grid-cols-2 max-sm:grid-cols-1">{controls.map((control) => <article className="rounded-lg border p-4" key={control.framework}><strong>{control.framework}</strong><p className="text-emerald-700">{control.pass}/{control.total} pass</p><small className="text-slate-500">{control.latestEvidence}</small></article>)}</div>
+          </section>
+
+          <section id="reviewers" className="rounded-lg border bg-white/85 p-5">
+            <div className="mb-4 flex items-start justify-between gap-3 max-sm:grid">
+              <div>
+                <p className="font-mono text-xs font-semibold uppercase text-emerald-700">Reviewer loop</p>
+                <h2 className="text-2xl font-semibold">Founder and enterprise readiness</h2>
+              </div>
+              <span className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold"><ListChecks size={16} />{readiness.filter((item) => item.status === "ready").length}/{readiness.length} ready</span>
+            </div>
+            <div className="grid grid-cols-3 gap-3 max-lg:grid-cols-1">
+              {readiness.map((item) => <article className="rounded-lg border p-4" key={item.label}><strong>{item.label}</strong><p className={item.status === "ready" ? "text-emerald-700" : item.status === "human" ? "text-amber-700" : "text-red-700"}>{item.status}</p><small className="text-slate-500">{item.detail}</small></article>)}
+            </div>
+            <div className="mt-5 grid grid-cols-[.9fr_1.1fr] gap-4 max-lg:grid-cols-1">
+              <div className="grid gap-3 rounded-lg border p-4">
+                <h3 className="text-lg font-semibold">Capture a review blocker</h3>
+                <label className="grid gap-1 text-sm font-semibold">Reviewer role<select className="h-10 rounded-lg border px-2" value={feedbackForm.role} onChange={(event) => setFeedbackForm((current) => ({ ...current, role: event.target.value as ReviewerFeedback["role"] }))}><option value="ciso-buyer">CISO buyer</option><option value="startup-founder">Startup founder</option><option value="platform-engineer">Agent-platform founder</option><option value="security-reviewer">Security reviewer</option><option value="procurement">Procurement</option></select></label>
+                <label className="grid gap-1 text-sm font-semibold">Company<input className="h-10 rounded-lg border px-2" value={feedbackForm.company} onChange={(event) => setFeedbackForm((current) => ({ ...current, company: event.target.value }))} /></label>
+                <label className="grid gap-1 text-sm font-semibold">Priority<select className="h-10 rounded-lg border px-2" value={feedbackForm.priority} onChange={(event) => setFeedbackForm((current) => ({ ...current, priority: event.target.value as ReviewerFeedback["priority"] }))}><option value="critical">critical</option><option value="high">high</option><option value="medium">medium</option></select></label>
+                <label className="grid gap-1 text-sm font-semibold">Blocker<textarea className="min-h-24 rounded-lg border p-2" value={feedbackForm.blocker} onChange={(event) => setFeedbackForm((current) => ({ ...current, blocker: event.target.value }))} /></label>
+                <label className="grid gap-1 text-sm font-semibold">Requested proof<textarea className="min-h-20 rounded-lg border p-2" value={feedbackForm.requestedProof} onChange={(event) => setFeedbackForm((current) => ({ ...current, requestedProof: event.target.value }))} /></label>
+                <button className="h-10 rounded-lg bg-slate-950 px-4 font-semibold text-white" onClick={submitFeedback} disabled={submittingFeedback}>{submittingFeedback ? "Saving" : "Save reviewer blocker"}</button>
+              </div>
+              <div className="grid content-start gap-3">
+                {feedback.length ? feedback.map((item) => <article className="rounded-lg border p-4" key={item.id}><div className="flex items-center justify-between gap-3"><strong>{item.company}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{item.priority}</span></div><p className="mt-2 text-sm text-slate-700">{item.blocker}</p><p className="mt-2 text-xs text-slate-500">Needs: {item.requestedProof}</p><small className="text-slate-500">{item.role} - {formatRuntimeDate(item.createdAt)}</small></article>) : <p className="rounded-lg border border-dashed p-4 text-slate-500">No reviewer blockers captured yet.</p>}
+              </div>
+            </div>
+          </section>
+
+          <section className="rounded-lg border bg-white/85 p-5">
+            <div className="mb-3 flex items-center justify-between gap-3 max-sm:grid">
+              <h2 className="text-2xl font-semibold">Boundary enforcement policy v{policyState.version}</h2>
+              <button className="h-10 rounded-lg border px-4 font-semibold" onClick={savePolicy} disabled={savingPolicy}>
+                {savingPolicy ? "Saving" : "Save policy"}
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-3 text-sm max-lg:grid-cols-1">
+              <label className="grid gap-2 rounded-lg border p-3 font-semibold text-slate-500">
+                Destination allowlist
+                <textarea
+                  className="min-h-24 rounded-lg border p-2 font-mono text-xs text-slate-950"
+                  value={policyState.destinationAllowlist.join("\n")}
+                  onChange={(event) => setPolicyState((current) => ({ ...current, destinationAllowlist: lines(event.target.value) }))}
+                />
+              </label>
+              <label className="grid gap-2 rounded-lg border p-3 font-semibold text-slate-500">
+                PII egress
+                <select
+                  className="h-10 rounded-lg border px-2 text-slate-950"
+                  value={policyState.piiEgress}
+                  onChange={(event) => setPolicyState((current) => ({ ...current, piiEgress: event.target.value as BoundaryPolicy["piiEgress"] }))}
+                >
+                  <option value="redact">redact</option>
+                  <option value="block">block</option>
+                </select>
+              </label>
+              <label className="grid gap-2 rounded-lg border p-3 font-semibold text-slate-500">
+                Payment egress
+                <select
+                  className="h-10 rounded-lg border px-2 text-slate-950"
+                  value={policyState.paymentEgress}
+                  onChange={(event) => setPolicyState((current) => ({ ...current, paymentEgress: event.target.value as BoundaryPolicy["paymentEgress"] }))}
+                >
+                  <option value="hash">hash</option>
+                  <option value="block">block</option>
+                </select>
+              </label>
+              <label className="grid gap-2 rounded-lg border p-3 font-semibold text-slate-500">
+                Payment ceiling cents
+                <input
+                  className="h-10 rounded-lg border px-2 text-slate-950"
+                  type="number"
+                  min={1}
+                  value={policyState.actionCeilings.maxPaymentCents}
+                  onChange={(event) => setPolicyState((current) => ({ ...current, actionCeilings: { ...current.actionCeilings, maxPaymentCents: Number(event.target.value) } }))}
+                />
+              </label>
+              <label className="grid gap-2 rounded-lg border p-3 font-semibold text-slate-500">
+                Webhook byte ceiling
+                <input
+                  className="h-10 rounded-lg border px-2 text-slate-950"
+                  type="number"
+                  min={1}
+                  value={policyState.actionCeilings.maxWebhookPayloadBytes}
+                  onChange={(event) => setPolicyState((current) => ({ ...current, actionCeilings: { ...current.actionCeilings, maxWebhookPayloadBytes: Number(event.target.value) } }))}
+                />
+              </label>
+              <label className="grid gap-2 rounded-lg border p-3 font-semibold text-slate-500">
+                Injection screens
+                <textarea
+                  className="min-h-24 rounded-lg border p-2 font-mono text-xs text-slate-950"
+                  value={policyState.promptInjectionScreens.join("\n")}
+                  onChange={(event) => setPolicyState((current) => ({ ...current, promptInjectionScreens: lines(event.target.value) }))}
+                />
+              </label>
+            </div>
+            <p className="mt-3 text-sm text-slate-500">Secret egress is always blocked in this build.</p>
+          </section>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function Metric({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return <div className="grid min-h-24 content-between rounded-lg border bg-white/85 p-4"><span className="text-xs font-semibold uppercase text-slate-500">{label}</span><strong className={`text-2xl ${mono ? "font-mono" : ""}`}>{value}</strong></div>;
+}
+
+function aggregateControls(runs: RuntimeRun[]) {
+  const frameworks = ["SOC 2", "GDPR Article 32", "PCI-DSS", "EU AI Act"] as const;
+  return frameworks.map((framework) => {
+    const rows = runs.flatMap((run) => run.controls.filter((control) => control.framework === framework));
+    return { framework, total: rows.length, pass: rows.filter((row) => row.status === "pass").length, latestEvidence: rows[0]?.evidence ?? "No run evidence yet." };
+  });
+}
+
+function buildReadiness(runs: RuntimeRun[], packets: EvidencePacket[], feedback: ReviewerFeedback[]) {
+  const hasBlockedRun = runs.some((run) => run.status === "blocked" || run.policyDecisions.some((decision) => !decision.allowed));
+  return [
+    {
+      label: "Runtime lineage",
+      status: runs.length ? "ready" : "missing",
+      detail: runs.length ? `${runs.length} persisted run(s) drive the graph and ledger.` : "Run a protected agent before a buyer review."
+    },
+    {
+      label: "Boundary containment",
+      status: hasBlockedRun ? "ready" : "missing",
+      detail: hasBlockedRun ? "At least one run proves TracerYX blocks unsafe boundary actions." : "Run the prompt-injection or payment-ceiling scenario."
+    },
+    {
+      label: "Evidence verification",
+      status: packets.length ? "ready" : "missing",
+      detail: packets.length ? `${packets.length} signed packet(s) can be downloaded and publicly verified.` : "Generate a signed evidence packet from a real run."
+    },
+    {
+      label: "Reviewer intake",
+      status: feedback.length ? "ready" : "missing",
+      detail: feedback.length ? `${feedback.length} blocker(s) captured in-product.` : "Capture startup and enterprise objections here."
+    },
+    {
+      label: "Confidential compute",
+      status: "human",
+      detail: "Requires real CPU/GPU TEE hardware and attestation-gated key release before any production claim."
+    },
+    {
+      label: "Customer proof",
+      status: "human",
+      detail: "Design partners, logos, SOC 2 Type II, and deployment architecture must come from the human team."
+    }
+  ] as const;
+}
+
+function lines(value: string) {
+  return value.split(/\r?\n|,/).map((line) => line.trim()).filter(Boolean);
+}
+
+function formatRuntimeDate(value: string) {
+  return `${new Date(value).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}

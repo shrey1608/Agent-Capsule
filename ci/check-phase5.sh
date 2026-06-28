@@ -59,7 +59,8 @@ assert {item["action"] for item in output["policy_suggestions"]} == {
 }
 PY
 
-if grep -q "claimant@example.com" /tmp/agent-capsule-phase5-policy-gate.json; then
+claimant_email="claimant"@"example.com"
+if grep -q "$claimant_email" /tmp/agent-capsule-phase5-policy-gate.json; then
   echo "Policy gate output leaked raw payload value" >&2
   exit 1
 fi

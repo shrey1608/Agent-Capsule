@@ -1,11 +1,57 @@
 {
+  "configured": true,
   "manifest_version": 1,
+  "manifest_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "validation_status": "valid",
+  "validation_errors": [],
   "agent_name": "claims-triage",
   "agent_version": "0.1.0",
   "language": "python",
   "runtime_version": "3.10.14",
   "sdk_version": "0.1.0",
   "container_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+  "dependency_hashes": {
+    "requirements.txt": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+  },
+  "prompt_template_hashes": {
+    "claim_classification": "sha256:6666666666666666666666666666666666666666666666666666666666666666"
+  },
+  "tool_definitions": [
+    {
+      "name": "crm.upsert_account",
+      "version": "1.0.0",
+      "schema_hash": "sha256:7777777777777777777777777777777777777777777777777777777777777777"
+    }
+  ],
+  "model_configuration": {
+    "provider": "Example Model",
+    "model": "example-large",
+    "configuration_hash": "sha256:8888888888888888888888888888888888888888888888888888888888888888"
+  },
+  "retrieval_corpus_hashes": {
+    "claims_knowledge_base": "sha256:abababababababababababababababababababababababababababababababab"
+  },
+  "memory_baseline_hashes": {
+    "default_memory_policy": "sha256:bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc"
+  },
+  "delegation_chain_hashes": {},
+  "hitl_approval_policy_hashes": {
+    "medical_context_review": "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+  },
+  "sbom_hashes": {
+    "runtime": "sha256:dededededededededededededededededededededededededededededededede"
+  },
+  "aibom_hashes": {
+    "model_inventory": "sha256:efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+  },
+  "cbom_hashes": {
+    "crypto_inventory": "sha256:1212121212121212121212121212121212121212121212121212121212121212"
+  },
+  "slsa_provenance_hash": "sha256:fafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafa",
+  "slsa_level": 1,
+  "transparency_log_anchors": {
+    "scitt_inclusion": "sha256:3434343434343434343434343434343434343434343434343434343434343434"
+  },
   "policy_hash": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
   "policy_version": 1,
   "network_destinations": [

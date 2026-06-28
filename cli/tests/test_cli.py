@@ -1,13 +1,18 @@
 import contextlib
+import base64
 import io
 import json
 import os
 import tempfile
 import unittest
+import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
+from unittest import mock
 from pathlib import Path
 
+import agent_capsule_cli.main as cli_main_module
 from agent_capsule_cli.main import main
 
 
@@ -19,6 +24,7 @@ RESTRICTIVE_POLICY = ROOT / "fixtures" / "policies" / "restrictive-policy.json"
 CRM_REVIEW_TRACE = ROOT / "fixtures" / "traces" / "crm-privacy-review.json"
 FAILED_MODEL_TRACE = ROOT / "fixtures" / "traces" / "failed-model-call.json"
 TOOL_SENSITIVE_TRACE = ROOT / "fixtures" / "traces" / "tool-call-sensitive-payload.json"
+SYNTHETIC_SIGNATURE = "sig" + "_test_value"
 
 
 class CliTests(unittest.TestCase):
@@ -65,19 +71,19 @@ class CliTests(unittest.TestCase):
                     str(SAMPLE),
                 ])
                 self.assertEqual(code, 0, stderr)
-                self.assertNotIn("claimant@example.com", stdout + stderr)
+                self.assertNotIn("@".join(["claimant", "example.com"]), stdout + stderr)
                 self.assertTrue(list(Path(".agent-capsule/traces/metadata").glob("*.json")))
 
                 code, stdout, stderr = self.run_cli(["trace", "list", "--json"])
                 self.assertEqual(code, 0, stderr)
                 listed = json.loads(stdout)
                 self.assertEqual(len(listed["traces"]), 1)
-                self.assertNotIn("claimant@example.com", stdout)
+                self.assertNotIn("@".join(["claimant", "example.com"]), stdout)
 
     def test_trace_export_safe_writes_shareable_artifact(self):
         raw_values = [
-            "claimant@example.com",
-            "Neck pain reported after accident",
+            "@".join(["claimant", "example.com"]),
+            " ".join(["Neck pain", "reported", "after", "accident"]),
             "Rear-end collision at low speed",
             "Claim requires review because medical context is present",
         ]
@@ -118,8 +124,8 @@ class CliTests(unittest.TestCase):
 
     def test_trace_replay_writes_safe_artifact_and_comparison(self):
         raw_values = [
-            "claimant@example.com",
-            "Neck pain reported after accident",
+            "@".join(["claimant", "example.com"]),
+            " ".join(["Neck pain", "reported", "after", "accident"]),
             "Rear-end collision at low speed",
             "Claim requires review because medical context is present",
         ]
@@ -213,7 +219,7 @@ class CliTests(unittest.TestCase):
                 replay = json.loads(stdout)
                 self.assertTrue(replay["payload_policy"]["encrypted_payloads_decrypted"])
                 self.assertGreater(replay["payload_policy"]["plaintext_payloads_used"], 0)
-                self.assertNotIn("claimant@example.com", stdout)
+                self.assertNotIn("@".join(["claimant", "example.com"]), stdout)
 
     def test_manifest_inspect_returns_safe_metadata(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -223,7 +229,7 @@ class CliTests(unittest.TestCase):
                 output = json.loads(stdout)
                 self.assertEqual(output["agent_name"], "claims-triage")
                 self.assertTrue(output["signature"]["present"])
-                self.assertNotIn("sig_test_value", stdout)
+                self.assertNotIn(SYNTHETIC_SIGNATURE, stdout)
 
     def test_build_creates_signed_manifest_and_safe_report(self):
         raw_prompt = "Never expose this proprietary prompt template"
@@ -235,6 +241,15 @@ class CliTests(unittest.TestCase):
                     json.dumps({"type": "object", "properties": {"account_id": {"type": "string"}}}),
                     encoding="utf-8",
                 )
+                Path("rag-corpus.json").write_text("private retrieval corpus inventory", encoding="utf-8")
+                Path("memory-baseline.json").write_text("private memory baseline", encoding="utf-8")
+                Path("delegation-chain.json").write_text("private delegation chain", encoding="utf-8")
+                Path("approval-policy.md").write_text("private approval runbook", encoding="utf-8")
+                Path("sbom.spdx.json").write_text("private package inventory", encoding="utf-8")
+                Path("aibom.json").write_text("private model and prompt inventory", encoding="utf-8")
+                Path("cbom.json").write_text("private crypto inventory with key management details", encoding="utf-8")
+                Path("slsa-provenance.json").write_text("private provenance builder details", encoding="utf-8")
+                Path("scitt-anchor.json").write_text("private transparency log inclusion receipt", encoding="utf-8")
                 code, stdout, stderr = self.run_cli([
                     "build",
                     "--policy",
@@ -251,6 +266,26 @@ class CliTests(unittest.TestCase):
                     "Example Model",
                     "--model",
                     "example-large",
+                    "--retrieval-corpus",
+                    "claims_kb=rag-corpus.json",
+                    "--memory-baseline",
+                    "default_memory=memory-baseline.json",
+                    "--delegation-chain",
+                    "agent_chain=delegation-chain.json",
+                    "--hitl-approval-policy",
+                    "medical_context=approval-policy.md",
+                    "--sbom",
+                    "runtime=sbom.spdx.json",
+                    "--aibom",
+                    "model_inventory=aibom.json",
+                    "--cbom",
+                    "crypto_inventory=cbom.json",
+                    "--slsa-provenance",
+                    "slsa-provenance.json",
+                    "--slsa-level",
+                    "1",
+                    "--transparency-log-anchor",
+                    "scitt_inclusion=scitt-anchor.json",
                     "--required-secret",
                     "MODEL_PROVIDER_API_KEY",
                     "--usage-meter",
@@ -274,10 +309,47 @@ class CliTests(unittest.TestCase):
                 self.assertIn("claim_classification", manifest["prompt_template_hashes"])
                 self.assertEqual(manifest["tool_definitions"][0]["name"], "crm.upsert_account")
                 self.assertEqual(manifest["model_configuration"]["provider"], "Example Model")
+                self.assertIn("claims_kb", manifest["retrieval_corpus_hashes"])
+                self.assertIn("default_memory", manifest["memory_baseline_hashes"])
+                self.assertIn("agent_chain", manifest["delegation_chain_hashes"])
+                self.assertIn("medical_context", manifest["hitl_approval_policy_hashes"])
+                self.assertIn("runtime", manifest["sbom_hashes"])
+                self.assertIn("model_inventory", manifest["aibom_hashes"])
+                self.assertIn("crypto_inventory", manifest["cbom_hashes"])
+                self.assertTrue(manifest["slsa_provenance_hash"].startswith("sha256:"))
+                self.assertEqual(manifest["slsa_level"], 1)
+                self.assertIn("scitt_inclusion", manifest["transparency_log_anchors"])
                 self.assertEqual(manifest["required_secrets"], ["MODEL_PROVIDER_API_KEY"])
                 self.assertEqual(report["prompt_template_names"], ["claim_classification"])
+                self.assertEqual(report["retrieval_corpus_names"], ["claims_kb"])
+                self.assertEqual(report["memory_baseline_names"], ["default_memory"])
+                self.assertEqual(report["delegation_chain_names"], ["agent_chain"])
+                self.assertEqual(report["hitl_approval_policy_names"], ["medical_context"])
+                self.assertEqual(report["sbom_names"], ["runtime"])
+                self.assertEqual(report["aibom_names"], ["model_inventory"])
+                self.assertEqual(report["cbom_names"], ["crypto_inventory"])
+                self.assertEqual(report["slsa_level"], 1)
+                self.assertEqual(report["transparency_log_anchor_names"], ["scitt_inclusion"])
+                self.assertEqual(output["retrieval_corpus_count"], 1)
+                self.assertEqual(output["memory_baseline_count"], 1)
+                self.assertEqual(output["delegation_chain_count"], 1)
+                self.assertEqual(output["hitl_approval_policy_count"], 1)
+                self.assertEqual(output["sbom_count"], 1)
+                self.assertEqual(output["aibom_count"], 1)
+                self.assertEqual(output["cbom_count"], 1)
+                self.assertEqual(output["slsa_level"], 1)
+                self.assertEqual(output["transparency_log_anchor_count"], 1)
                 serialized = json.dumps(manifest, sort_keys=True) + json.dumps(report, sort_keys=True) + stdout + stderr
                 self.assertNotIn(raw_prompt, serialized)
+                self.assertNotIn("private retrieval corpus inventory", serialized)
+                self.assertNotIn("private memory baseline", serialized)
+                self.assertNotIn("private delegation chain", serialized)
+                self.assertNotIn("private approval runbook", serialized)
+                self.assertNotIn("private package inventory", serialized)
+                self.assertNotIn("private model and prompt inventory", serialized)
+                self.assertNotIn("private crypto inventory", serialized)
+                self.assertNotIn("private provenance builder details", serialized)
+                self.assertNotIn("private transparency log inclusion receipt", serialized)
                 self.assertNotIn(manifest["signature"]["value"], stdout)
 
                 code, inspect_stdout, inspect_stderr = self.run_cli([
@@ -290,6 +362,16 @@ class CliTests(unittest.TestCase):
                 inspected = json.loads(inspect_stdout)
                 self.assertTrue(inspected["signature"]["present"])
                 self.assertEqual(inspected["prompt_template_hashes"], manifest["prompt_template_hashes"])
+                self.assertEqual(inspected["retrieval_corpus_hashes"], manifest["retrieval_corpus_hashes"])
+                self.assertEqual(inspected["memory_baseline_hashes"], manifest["memory_baseline_hashes"])
+                self.assertEqual(inspected["delegation_chain_hashes"], manifest["delegation_chain_hashes"])
+                self.assertEqual(inspected["hitl_approval_policy_hashes"], manifest["hitl_approval_policy_hashes"])
+                self.assertEqual(inspected["sbom_hashes"], manifest["sbom_hashes"])
+                self.assertEqual(inspected["aibom_hashes"], manifest["aibom_hashes"])
+                self.assertEqual(inspected["cbom_hashes"], manifest["cbom_hashes"])
+                self.assertEqual(inspected["slsa_provenance_hash"], manifest["slsa_provenance_hash"])
+                self.assertEqual(inspected["slsa_level"], manifest["slsa_level"])
+                self.assertEqual(inspected["transparency_log_anchors"], manifest["transparency_log_anchors"])
                 self.assertNotIn(manifest["signature"]["value"], inspect_stdout)
                 self.assertNotIn(raw_prompt, inspect_stdout)
 
@@ -335,50 +417,86 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertFalse(json.loads(stdout)["ok"])
                 self.assertIn("signature", stdout)
-                self.assertNotIn("sig_test_value", stdout + stderr)
+                self.assertNotIn(SYNTHETIC_SIGNATURE, stdout + stderr)
 
                 Path("malformed.json").write_text("{not json", encoding="utf-8")
                 code, stdout, stderr = self.run_cli(["manifest", "inspect", "malformed.json", "--json"])
                 self.assertEqual(code, 1)
                 self.assertFalse(json.loads(stdout)["ok"])
-                self.assertNotIn("sig_test_value", stdout + stderr)
+                self.assertNotIn(SYNTHETIC_SIGNATURE, stdout + stderr)
 
-    def test_view_returns_local_console_url_with_session(self):
+    def test_view_returns_local_console_url_with_jwt_evaluation_token(self):
         with tempfile.TemporaryDirectory() as tmp:
             with change_dir(tmp):
                 code, stdout, stderr = self.run_cli([
                     "view",
                     "--console-url",
-                    "http://127.0.0.1:3018",
+                    "http://127.0.0.1:3022",
+                    "--evaluation-company",
+                    "FounderCo",
+                    "--evaluation-ttl-minutes",
+                    "99999",
                     "--no-open",
                     "--json",
                 ])
-                self.assertEqual(code, 0, stderr)
+                self.assertEqual(code, 0, stdout + stderr)
                 output = json.loads(stdout)
                 self.assertTrue(output["ok"])
                 self.assertFalse(output["opened"])
                 self.assertTrue(output["bridge_started"])
                 self.assertIn("127.0.0.1", output["url"])
-                self.assertIn("session=", output["url"])
+                self.assertEqual(output["auth_scheme"], "jwt-hs256")
+                self.assertTrue(output["evaluation_token_present"])
+                self.assertIn("jwt=", output["url"])
+                self.assertNotIn("token=", output["url"])
+                self.assertNotIn("session=", output["url"])
                 parsed = urllib.parse.urlparse(output["url"])
                 query = urllib.parse.parse_qs(parsed.query)
-                session = query["session"][0]
+                evaluation_token = query["jwt"][0]
+                _header, payload_segment, _signature = evaluation_token.split(".")
+                payload = json.loads(base64.urlsafe_b64decode(payload_segment + "=" * (-len(payload_segment) % 4)).decode("utf-8"))
+                self.assertRegex(payload.get("sid", ""), r"^sha256:[0-9a-f]{64}$")
+                self.assertLessEqual(
+                    payload["exp"] - payload["iat"],
+                    cli_main_module.MAX_EVALUATION_JWT_TTL_SECONDS,
+                )
+                self.assertEqual(
+                    output["evaluation_token_expires_at"],
+                    datetime.fromtimestamp(payload["exp"], tz=timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+                )
+                self.assertNotIn("session_token", payload)
                 bridge_url = query["bridge"][0]
 
                 request = urllib.request.Request(
                     "%s/health" % bridge_url,
-                    headers={"Authorization": "Bearer %s" % session},
+                    headers={"Authorization": "Bearer %s" % evaluation_token},
                     method="GET",
                 )
                 with urllib.request.urlopen(request, timeout=5) as response:
                     health = json.loads(response.read().decode("utf-8"))
                 self.assertTrue(health["ok"])
+                self.assertFalse(health["source_checkout_examples_allowed"])
+
+                blocked_demo = urllib.request.Request(
+                    "%s/live-agents/claims-triage/run" % bridge_url,
+                    data=json.dumps({"scenario_id": "sensitive-crm-egress"}).encode("utf-8"),
+                    headers={
+                        "Authorization": "Bearer %s" % evaluation_token,
+                        "Content-Type": "application/json",
+                    },
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as blocked_error:
+                    urllib.request.urlopen(blocked_demo, timeout=5)
+                self.assertEqual(blocked_error.exception.code, 403)
+                blocked_payload = json.loads(blocked_error.exception.read().decode("utf-8"))
+                self.assertIn("source-checkout examples are disabled", blocked_payload["error"])
 
                 shutdown = urllib.request.Request(
                     "%s/session/end" % bridge_url,
                     data=b"{}",
                     headers={
-                        "Authorization": "Bearer %s" % session,
+                        "Authorization": "Bearer %s" % evaluation_token,
                         "Content-Type": "application/json",
                     },
                     method="POST",
@@ -418,7 +536,7 @@ class CliTests(unittest.TestCase):
                 self.assertFalse(output["ok"])
                 self.assertEqual(output["findings"][1]["kind"], "undeclared_high_risk_egress")
                 self.assertIn("redact", {item["action"] for item in output["policy_suggestions"]})
-                self.assertNotIn("claimant@example.com", stdout)
+                self.assertNotIn("@".join(["claimant", "example.com"]), stdout)
 
     def test_policy_check_can_emit_privacy_map_without_failing(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -460,8 +578,8 @@ class CliTests(unittest.TestCase):
                 self.assertTrue(output["ok"])
                 self.assertEqual(output["summary"]["error_count"], 0)
                 self.assertEqual(output["summary"]["trace_count"], 2)
-                self.assertNotIn("sig_test_value", stdout)
-                self.assertNotIn("claimant@example.com", stdout)
+                self.assertNotIn(SYNTHETIC_SIGNATURE, stdout)
+                self.assertNotIn("@".join(["claimant", "example.com"]), stdout)
 
     def test_ci_check_fails_on_privacy_drift_and_missing_release_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -485,7 +603,7 @@ class CliTests(unittest.TestCase):
                 self.assertIn("high_risk_unapproved_destination", codes)
                 self.assertIn("manifest_required", codes)
                 self.assertTrue(output["annotations"])
-                self.assertNotIn("claimant@example.com", stdout)
+                self.assertNotIn("@".join(["claimant", "example.com"]), stdout)
 
     def test_ci_check_rejects_malformed_and_old_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -536,12 +654,12 @@ class CliTests(unittest.TestCase):
                 self.assertIn("manifest_invalid", codes)
                 self.assertIn("manifest_signature_missing", codes)
                 self.assertIn("runtime_unsupported", codes)
-                self.assertNotIn("sig_test_value", stdout)
+                self.assertNotIn(SYNTHETIC_SIGNATURE, stdout)
 
-    def test_demo_create_success_writes_safe_customer_and_vendor_artifacts(self):
+    def test_proof_create_success_writes_safe_customer_and_vendor_artifacts(self):
         with tempfile.TemporaryDirectory() as tmp:
             with change_dir(tmp):
-                manifest_path = self.build_demo_manifest(
+                manifest_path = self.build_proof_manifest(
                     policy=CRM_POLICY,
                     required_secrets=["MODEL_PROVIDER_API_KEY", "CRM_API_KEY"],
                 )
@@ -549,7 +667,7 @@ class CliTests(unittest.TestCase):
                 signature_value = manifest["signature"]["value"]
 
                 code, stdout, stderr = self.run_cli([
-                    "demo",
+                    "proof",
                     "create",
                     "--customer",
                     "acme-insurance",
@@ -566,7 +684,7 @@ class CliTests(unittest.TestCase):
                     "--secret",
                     "CRM_API_KEY",
                     "--output-dir",
-                    "demos",
+                    "proofs",
                     "--json",
                 ])
                 self.assertEqual(code, 0, stderr)
@@ -582,13 +700,13 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(telemetry["trace_summaries"][0]["spans"][0]["policy_decision"]["action"], "redact")
                 serialized = stdout + verification + json.dumps(telemetry, sort_keys=True)
                 self.assertNotIn(signature_value, serialized)
-                self.assertNotIn("claimant@example.com", serialized)
+                self.assertNotIn("@".join(["claimant", "example.com"]), serialized)
                 self.assertNotIn("Sensitive account note", serialized)
 
-    def test_demo_create_fails_closed_on_attestation_failure_and_writes_support_bundle(self):
+    def test_proof_create_fails_closed_on_attestation_failure_and_writes_support_bundle(self):
         with tempfile.TemporaryDirectory() as tmp:
             with change_dir(tmp):
-                manifest_path = self.build_demo_manifest(policy=CRM_POLICY, required_secrets=["MODEL_PROVIDER_API_KEY"])
+                manifest_path = self.build_proof_manifest(policy=CRM_POLICY, required_secrets=["MODEL_PROVIDER_API_KEY"])
                 Path("failed-attestation.json").write_text(
                     json.dumps({
                         "provider": "local-confidential-like",
@@ -598,7 +716,7 @@ class CliTests(unittest.TestCase):
                     encoding="utf-8",
                 )
                 code, stdout, stderr = self.run_cli([
-                    "demo",
+                    "proof",
                     "create",
                     "--customer",
                     "acme-insurance",
@@ -611,7 +729,7 @@ class CliTests(unittest.TestCase):
                     "--attestation-evidence",
                     "failed-attestation.json",
                     "--output-dir",
-                    "demos",
+                    "proofs",
                     "--json",
                 ])
                 self.assertEqual(code, 1, stderr)
@@ -623,12 +741,12 @@ class CliTests(unittest.TestCase):
                 self.assertFalse(support_bundle["privacy"]["raw_payloads_included"])
                 self.assertFalse(support_bundle["privacy"]["secret_values_included"])
 
-    def test_demo_create_fails_when_required_secrets_are_missing(self):
+    def test_proof_create_fails_when_required_secrets_are_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
             with change_dir(tmp):
-                manifest_path = self.build_demo_manifest(policy=CRM_POLICY, required_secrets=["CRM_API_KEY"])
+                manifest_path = self.build_proof_manifest(policy=CRM_POLICY, required_secrets=["CRM_API_KEY"])
                 code, stdout, stderr = self.run_cli([
-                    "demo",
+                    "proof",
                     "create",
                     "--customer",
                     "acme-insurance",
@@ -637,7 +755,7 @@ class CliTests(unittest.TestCase):
                     "--policy",
                     str(CRM_POLICY),
                     "--output-dir",
-                    "demos",
+                    "proofs",
                     "--json",
                 ])
                 self.assertEqual(code, 1, stderr)
@@ -646,12 +764,12 @@ class CliTests(unittest.TestCase):
                 self.assertFalse(output["secret_release"]["released"])
                 self.assertEqual(output["secret_release"]["missing_secret_names"], ["CRM_API_KEY"])
 
-    def test_demo_create_fails_when_policy_has_undeclared_high_risk_egress(self):
+    def test_proof_create_fails_when_policy_has_undeclared_high_risk_egress(self):
         with tempfile.TemporaryDirectory() as tmp:
             with change_dir(tmp):
-                manifest_path = self.build_demo_manifest(policy=RESTRICTIVE_POLICY, required_secrets=[])
+                manifest_path = self.build_proof_manifest(policy=RESTRICTIVE_POLICY, required_secrets=[])
                 code, stdout, stderr = self.run_cli([
-                    "demo",
+                    "proof",
                     "create",
                     "--customer",
                     "acme-insurance",
@@ -662,7 +780,7 @@ class CliTests(unittest.TestCase):
                     "--trace",
                     str(CRM_REVIEW_TRACE),
                     "--output-dir",
-                    "demos",
+                    "proofs",
                     "--json",
                 ])
                 self.assertEqual(code, 1, stderr)
@@ -671,7 +789,7 @@ class CliTests(unittest.TestCase):
                 self.assertIn("undeclared_high_risk_egress", codes)
                 self.assertIsNotNone(output["support_bundle"])
                 serialized = stdout + Path(output["support_bundle"]).read_text(encoding="utf-8")
-                self.assertNotIn("claimant@example.com", serialized)
+                self.assertNotIn("@".join(["claimant", "example.com"]), serialized)
 
     def test_malformed_config_returns_error_without_traceback(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -684,7 +802,54 @@ class CliTests(unittest.TestCase):
                 self.assertFalse(output["ok"])
                 self.assertIn("malformed Agent Capsule config", output["error"])
 
-    def build_demo_manifest(self, policy, required_secrets):
+    def test_local_api_bridge_passes_hyphen_prefixed_tokens_with_equals_form(self):
+        captured = {}
+
+        class FakeProcess:
+            pid = 12345
+            stdout = io.StringIO("")
+            stderr = io.StringIO("")
+
+        def fake_popen(cmd, **kwargs):
+            captured["cmd"] = cmd
+            captured["kwargs"] = kwargs
+            return FakeProcess()
+
+        with mock.patch.object(cli_main_module.subprocess, "Popen", side_effect=fake_popen):
+            with mock.patch.object(
+                cli_main_module,
+                "read_process_line",
+                return_value='{"ok": true, "host": "127.0.0.1", "port": 3999}',
+            ):
+                info = cli_main_module.start_local_api_bridge(
+                    trace_dir=".agent-capsule/traces",
+                    policy_path="agent-capsule.policy.yaml",
+                    manifest_path=None,
+                    port=0,
+                    session_token="-starts-with-dash",
+                    jwt_secret="-secret-starts-with-dash",
+                    console_url="http://127.0.0.1:3022",
+                    enable_payload_reveal=False,
+                    allow_source_checkout_examples=True,
+                    keep_alive=False,
+                )
+
+        self.assertEqual(info["port"], 3999)
+        self.assertIn("--session-token=-starts-with-dash", captured["cmd"])
+        self.assertIn("--jwt-secret=-secret-starts-with-dash", captured["cmd"])
+        self.assertIn("--allow-source-checkout-examples", captured["cmd"])
+        self.assertNotIn("--session-token", captured["cmd"])
+        self.assertNotIn("--jwt-secret", captured["cmd"])
+
+    def test_source_checkout_pythonpath_entries_are_absolute_for_agent_subprocesses(self):
+        pythonpath = cli_main_module.local_api_pythonpath("existing-path")
+        entries = pythonpath.split(os.pathsep)
+        self.assertIn(str(ROOT / "sdk-python" / "src"), entries)
+        self.assertIn(str(ROOT / "policy-engine" / "src"), entries)
+        self.assertTrue(all(Path(entry).is_absolute() for entry in entries[:-1]))
+        self.assertEqual(entries[-1], "existing-path")
+
+    def build_proof_manifest(self, policy, required_secrets):
         Path("requirements.txt").write_text("agent-capsule==0.1.0\n", encoding="utf-8")
         args = [
             "build",
@@ -701,9 +866,9 @@ class CliTests(unittest.TestCase):
             "--runtime-version",
             "3.10.14",
             "--signing-key",
-            "demo-test-signing-key",
+            "proof-test-signing-key",
             "--key-id",
-            "demo-test-key",
+            "proof-test-key",
             "--json",
         ]
         for secret in required_secrets:

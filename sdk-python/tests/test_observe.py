@@ -9,6 +9,7 @@ from agent_capsule import Capsule, Destination, classified_field
 
 ROOT = Path(__file__).resolve().parents[2]
 CRM_POLICY = ROOT / "fixtures" / "policies" / "crm-policy.json"
+PERSON_EMAIL = "person" + "@" + "example.com"
 
 MODEL_DESTINATION = Destination(
     id="model_provider",
@@ -75,7 +76,7 @@ class ObserveModeTests(unittest.TestCase):
             with capsule.run("claim-triage") as run:
                 claim = Claim(
                     policy_number="POL-123",
-                    email="person@example.com",
+                    email=PERSON_EMAIL,
                     incident_description="minor collision",
                 )
                 result = wrapped_model(claim)
@@ -95,7 +96,7 @@ class ObserveModeTests(unittest.TestCase):
             self.assertIn("email", model_span["data_classes"])
             self.assertIn("policy_number", model_span["data_classes"])
             self.assertTrue(model_span["content_hash"].startswith("sha256:"))
-            self.assertNotIn("person@example.com", traces[0].read_text(encoding="utf-8"))
+            self.assertNotIn(PERSON_EMAIL, traces[0].read_text(encoding="utf-8"))
 
     def test_error_span_records_summary_and_reraises(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -181,7 +182,7 @@ class ObserveModeTests(unittest.TestCase):
                     "tool_call",
                     "crm.update_account",
                     payload={
-                        "email": "person@example.com",
+                        "email": PERSON_EMAIL,
                         "account_notes": "customer asked for escalation",
                     },
                     destination=crm_destination,

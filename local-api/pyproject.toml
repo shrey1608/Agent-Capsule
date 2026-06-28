@@ -1,9 +1,18 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "agent-capsule-local-api"
 version = "0.1.0"
 description = "Localhost-only Agent Capsule API bridge for the developer console."
 requires-python = ">=3.10"
-dependencies = []
+readme = "README.md"
+license = { text = "MIT" }
+dependencies = [
+  "agent-capsule==0.1.0",
+  "agent-capsule-policy-engine==0.1.0",
+]
 
 [tool.setuptools]
 package-dir = {"" = "src"}

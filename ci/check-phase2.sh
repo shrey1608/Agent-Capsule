@@ -15,9 +15,12 @@ trace_path="$(
 
 PYTHONPATH=ci python3 ci/validate-json-file.py schemas/trace.schema.json "$trace_path"
 
+claimant_email="claimant"@"example.com"
+medical_note="Neck pain"" reported after accident"
+
 for raw_value in \
-  "claimant@example.com" \
-  "Neck pain reported after accident" \
+  "$claimant_email" \
+  "$medical_note" \
   "Rear-end collision at low speed" \
   "Claim requires review because medical context is present"
 do

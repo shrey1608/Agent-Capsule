@@ -62,5 +62,4 @@ Safe traces must not include:
 
 ## Language Compatibility
 
-Every SDK must produce the same hash for equivalent normalized payloads. Cross-language conformance tests must verify this before SDK beta.
-
+Every SDK must produce the same hash for equivalent normalized payloads. Cross-language conformance tests must verify this before SDK release.

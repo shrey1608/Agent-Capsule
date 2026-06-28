@@ -8,7 +8,9 @@ version = "0.1.0"
 description = "Private-by-default instrumentation SDK for AI agents."
 requires-python = ">=3.10"
 readme = "README.md"
+license = { text = "MIT" }
 dependencies = [
+  "agent-capsule-policy-engine==0.1.0",
   "cryptography>=42.0.0",
 ]
 

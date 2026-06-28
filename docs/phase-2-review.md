@@ -18,12 +18,12 @@ Phase 2 establishes:
 - Dataclass, dictionary, explicit, and Pydantic-like field classification
 - Schema-compatible trace metadata output
 - Error summary capture
-- Claims-triage Python sample
+- Historical Claims Triage Python developer validation sample
 - Unit tests for success, error, nested spans, async context propagation, and field classification
 
 ## Review Checklist
 
-- Python sample agent produces a local trace.
+- Historical developer validation agent produces a local trace.
 - Generated trace validates against `schemas/trace.schema.json`.
 - Unit tests cover success, error, nested-call, async-call, and classification behavior.
 - Observe mode fails open with warnings when policy cannot load.
@@ -39,7 +39,7 @@ Findings:
 - `bash ci/check-phase2.sh` passes.
 - `python3 -m py_compile` passes for SDK and CI Python files.
 - Async wrapper support was added during review so context propagation works for coroutine model calls.
-- The sample trace is scanned for known plaintext sample values and passes.
+- The historical validation trace is scanned for known plaintext values and passes.
 
 Known follow-up for Phase 3:
 
@@ -47,4 +47,3 @@ Known follow-up for Phase 3:
 - Separate safe metadata from encrypted payload content.
 - Add retention and deletion behavior.
 - Expand failure-mode tests for interrupted writes and corrupted files.
-

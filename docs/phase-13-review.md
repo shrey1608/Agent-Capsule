@@ -1,11 +1,11 @@
-# Phase 13 Review: Multi-Language SDK Beta
+# Phase 13 Review: Multi-Language SDK Support
 
 ## Scope Reviewed
 
-- TypeScript SDK beta with async context propagation, wrappers, Zod annotations, and conformance tests.
-- Java SDK beta with builder configuration, annotations, HTTP/model interceptors, explicit async propagation, and a plain Java conformance test.
-- Go SDK beta with context propagation, explicit wrappers, struct tags, and shared fixture tests.
-- Rust SDK beta with tracing integration, serde classification, Tokio-compatible async wrappers, and shared fixture tests.
+- TypeScript SDK support with async context propagation, wrappers, Zod annotations, and conformance tests.
+- Java SDK support with builder configuration, annotations, HTTP/model interceptors, explicit async propagation, and a plain Java conformance test.
+- Go SDK support with context propagation, explicit wrappers, struct tags, and shared fixture tests.
+- Rust SDK support with tracing integration, serde classification, Tokio-compatible async wrappers, and shared fixture tests.
 - Cross-language safe trace fixtures and validator.
 
 ## Semantic Parity
@@ -32,7 +32,7 @@ All SDKs implement the shared policy-decision semantics for:
 ## Package Ergonomics
 
 - TypeScript uses npm scripts for typecheck and tests.
-- Java intentionally avoids Gradle or Maven in the beta so conformance can run with only `javac`.
+- Java intentionally avoids Gradle or Maven so conformance can run with only `javac`.
 - Go uses standard `go test`.
 - Rust uses Cargo, serde, tracing, sha2, and Tokio tests.
 

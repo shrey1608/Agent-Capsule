@@ -6,73 +6,61 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
-  foundation:
-    name: Phase 0 Foundation
+  product:
+    name: Product Readiness
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Validate repository foundation
+      - name: Repository foundation
         run: bash ci/check-foundation.sh
 
-      - name: Validate shared schemas and fixtures
+      - name: OSS security posture
+        run: python3 scripts/oss-security-posture-audit.py
+
+      - name: Shared schemas and fixtures
         run: bash ci/check-phase1.sh
 
-      - name: Validate Python observe mode
+      - name: Python observe mode
         run: bash ci/check-phase2.sh
 
-      - name: Validate encrypted trace store
+      - name: Encrypted trace store
         run: bash ci/check-phase3.sh
 
-      - name: Validate CLI MVP
+      - name: CLI workflows
         run: bash ci/check-phase4.sh
 
-      - name: Validate policy engine and privacy map
+      - name: Policy engine and privacy map
         run: bash ci/check-phase5.sh
 
-      - name: Validate safe trace export
+      - name: Safe trace export
         run: bash ci/check-phase6.sh
 
-      - name: Validate replay
+      - name: Trace replay
         run: bash ci/check-phase7.sh
 
-      - name: Validate Agent Capsule Console
+      - name: Agent Capsule Console
         run: bash ci/check-phase8.sh
 
-      - name: Validate Local API Bridge
+      - name: Local API bridge
         run: bash ci/check-phase9.sh
 
-      - name: Validate Guard Mode
+      - name: Guard Mode
         run: bash ci/check-phase10.sh
 
-      - name: Validate Capsule Build
+      - name: Capsule manifest build
         run: bash ci/check-phase11.sh
 
-      - name: Validate CI/CD Integration
+      - name: CI/CD integration
         run: bash ci/check-phase12.sh
 
-      - name: Validate Multi-Language SDK Beta
+      - name: Multi-language SDK conformance
         run: bash ci/check-phase13.sh
 
-      - name: Validate Confidential Demo
+      - name: Customer verification bundle
         run: bash ci/check-phase14.sh
-
-      - name: Validate Product Website
-        run: bash ci/check-phase15.sh
-
-      - name: Lint placeholder
-        run: echo "Lint jobs will be wired as implementation code lands."
-
-      - name: Type check placeholder
-        run: echo "Type checks will be wired per codebase as packages land."
-
-      - name: Unit test placeholder
-        run: echo "Unit tests will be wired per codebase as packages land."
-
-      - name: Schema validation status
-        run: echo "Phase 1 schema validation is handled by ci/check-phase1.sh."
-
-      - name: Build placeholder
-        run: echo "Build jobs will be wired per codebase as packages land."

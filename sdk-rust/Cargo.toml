@@ -1,10 +1,16 @@
 [package]
 name = "agent-capsule"
-version = "0.1.0-beta.1"
+version = "0.1.0"
 edition = "2021"
 publish = false
+license = "MIT"
 
 [dependencies]
+aes = "0.8"
+base64 = "0.22"
+cbc = { version = "0.1", features = ["alloc", "block-padding"] }
+hmac = "0.12"
+rand = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

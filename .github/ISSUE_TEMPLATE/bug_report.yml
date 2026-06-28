@@ -1,0 +1,49 @@
+name: Bug Report
+description: Report a reproducible product or SDK bug using safe metadata only.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include raw prompts, documents, tool payload bodies, model outputs, secrets, API keys, user identifiers, private review links, bearer JWTs, encrypted sidecars, or raw trace payloads.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction Steps
+      description: Include commands with secrets and local URLs removed.
+      placeholder: |
+        1. Run ...
+        2. Open ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version Or Commit
+      placeholder: commit SHA, tag, or local branch
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: OS, Python version, Node version, package manager
+  - type: textarea
+    id: safe_metadata
+    attributes:
+      label: Safe Metadata
+      description: Run IDs, trace IDs, artifact paths, SHA-256 hashes, policy findings, or sanitized error text.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy Check
+      options:
+        - label: I removed private review links, JWTs, secrets, raw payloads, encrypted sidecars, and private customer data.
+          required: true

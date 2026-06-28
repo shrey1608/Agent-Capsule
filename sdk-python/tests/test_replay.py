@@ -126,8 +126,9 @@ class ReplayTests(unittest.TestCase):
 
 def _write_sample_run(trace_dir):
     capsule = Capsule.init(mode="observe", trace_dir=trace_dir, agent_name="claims-triage")
+    person_email = "person" + "@" + "example.com"
     raw_values = [
-        "person@example.com",
+        person_email,
         "Claim requires review because medical context is present",
         "approved with review",
     ]

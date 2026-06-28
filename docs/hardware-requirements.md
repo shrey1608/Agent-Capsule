@@ -1,6 +1,6 @@
 # Hardware And Runtime Requirements
 
-Agent Capsule does not require specialized local hardware for the MVP developer workflow.
+Agent Capsule does not require specialized local hardware for the local developer workflow.
 
 ## No Specialized Local Hardware Required
 
@@ -12,10 +12,10 @@ No specialized hardware is required for:
 - Local encrypted trace storage
 - Agent Capsule Console
 - Safe trace export
-- Replay with mocked or redacted payloads
+- Replay with structural or redacted payload views
 - `capsule policy check`
 - `capsule ci check`
-- `capsule demo create` with the local confidential-like provider
+- `capsule proof create` with the local confidential-like provider
 
 ## Recommended Local Developer Environment
 
@@ -29,8 +29,8 @@ No specialized hardware is required for:
 
 ## Required Software Runtimes
 
-- Python 3.10+ for the Python SDK
-- Node.js 20+ for Agent Capsule Console, TypeScript SDK tooling, and product website tooling
+- Python 3.10+ for founder/customer review, local review service, and package-style installs.
+- Node.js 20.9+ for Agent Capsule Console and TypeScript SDK tooling
 - Docker for `capsule build` and container-based local release validation
 - Git for version-controlled policies and CI workflows
 
@@ -38,7 +38,7 @@ No specialized hardware is required for:
 
 Confidential mode does not require a special developer machine.
 
-Hosted confidential demonstrations require:
+Hosted confidential deployments require:
 
 - Supported cloud confidential-computing environment
 - Access to the chosen platform's attestation service

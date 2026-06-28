@@ -1,32 +1,58 @@
 # Agent Capsule CLI
 
-Purpose: command-line entrypoint for initialization, observe-mode runs, trace listing, safe trace export, replay, policy checks, capsule builds, local console sessions, CI checks, and confidential demos.
+The CLI is the operator entrypoint for Agent Capsule. It initializes local configuration, runs instrumented agents, lists and exports safe trace metadata, checks policy, builds signed manifests, opens the local console with a signed evaluation URL, and creates customer verification bundles.
 
-Phase 14 status: Guard Mode, local console bridge, signed capsule manifest build, CI/CD policy gates, and confidential demo creation are implemented.
-
-Planned early commands:
-
-- `capsule init`
-- `capsule run --mode observe -- <command>`
-- `capsule trace list`
-- `capsule trace export --safe <run-id>`
-- `capsule trace replay <run-id>`
-- `capsule policy check`
-- `capsule ci check`
-- `capsule build`
-- `capsule demo create`
-- `capsule manifest inspect`
-
-Tooling: Python package with Python 3.10+ during the MVP wedge unless implementation evidence requires a different split.
-
-## Run Locally
+## Local Evaluation Quickstart
 
 From the repository root:
 
 ```bash
-source ci/python-env.sh
-PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli --help
+bash scripts/preflight-local-review.sh
+bash scripts/start-local-review.sh -- <real-agent-command>
 ```
+
+The preflight checks local prerequisites and repository paths. The start command launches the console, captures a real agent run in an isolated `.agent-capsule/review-sessions/<session-id>/traces` store, starts the localhost bridge against that same store, and prints a signed review URL for the local console. Founder/customer review should start here. For your own agents, the console reviews the trace you record; it does not generate synthetic browser-run scenarios for arbitrary agent IDs. The bundled Claims Triage source-checkout command is a developer smoke test only and is not customer evidence.
+
+For manual CLI usage:
+
+```bash
+source ci/python-env.sh
+TRACE_DIR=".agent-capsule/review-sessions/manual/traces"
+PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli init
+PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli run --mode observe --trace-dir "$TRACE_DIR" -- \
+  <real-agent-command>
+PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli trace list --trace-dir "$TRACE_DIR"
+```
+
+Start the console separately, then print a signed console URL:
+
+```bash
+cd agent-capsule-console
+npm ci
+npm run build
+npm run start -- --port 3022
+```
+
+```bash
+source ci/python-env.sh
+PYTHONPATH="cli/src:local-api/src:$PYTHONPATH" python3 -m agent_capsule_cli view \
+  --console-url http://127.0.0.1:3022 \
+  --trace-dir "$TRACE_DIR" \
+  --evaluation-company "Acme AI" \
+  --no-open
+```
+
+Open the printed URL. It includes `bridge=<localhost-api>` and `jwt=<jwt>` query parameters. The JWT is short-lived and scoped to the local bridge; after load, the console stores it in session storage and removes it from the address bar. Rerun `capsule view` to issue a fresh URL. Use `npm run dev` only while developing console UI, not for founder/customer review.
+
+Developer smoke test only:
+
+```bash
+bash scripts/start-source-checkout-example.sh
+```
+
+Do not use that bundled source-checkout command for founder/customer scoring or enterprise evidence.
+
+## Core Commands
 
 Initialize local configuration:
 
@@ -37,7 +63,7 @@ PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli init
 Run an instrumented command:
 
 ```bash
-PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli run --mode observe -- python3 examples/claims-triage-python/claims_triage.py
+PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli run --mode observe -- python3 agent.py
 ```
 
 Run with Guard Mode enforcement:
@@ -45,11 +71,11 @@ Run with Guard Mode enforcement:
 ```bash
 PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli run \
   --mode guard \
-  --policy fixtures/policies/restrictive-policy.json \
-  -- python3 examples/claims-triage-python/claims_triage.py
+  --policy agent-capsule.policy.yaml \
+  -- python3 agent.py
 ```
 
-By default, `capsule run` suppresses child process stdout and stderr so raw payloads printed by an agent are not relayed by the CLI. Use `--show-command-output` only for local debugging when command output is trusted.
+By default, `capsule run` suppresses child process stdout and stderr so raw payloads printed by an agent are not relayed by the CLI. Use `--show-command-output` only when command output is trusted.
 
 List safe trace metadata:
 
@@ -61,80 +87,29 @@ Export a shareable safe trace:
 
 ```bash
 PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli trace export \
-  --safe run_123 \
+  --safe <run-id> \
   --output safe-trace.json
 ```
 
-If `--output` is omitted, the command prints the safe trace JSON to stdout.
-
-Replay a trace structurally:
+Replay trace structure without decrypting payloads:
 
 ```bash
 PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli trace replay \
-  run_123 \
+  <run-id> \
   --mode structural \
   --output replay.json
 ```
 
-Replay with mocked model and tool results:
-
-```bash
-PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli trace replay \
-  run_123 \
-  --mode mocked \
-  --output mocked-replay.json
-```
-
-Approved local plaintext replay must be explicit:
-
-```bash
-PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli trace replay \
-  run_123 \
-  --mode approved_plaintext \
-  --approve-plaintext
-```
-
-Approved plaintext replay decrypts payloads locally for verification and does not serialize plaintext payload values.
-
-Compare a replay artifact to its source trace:
-
-```bash
-PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli trace replay \
-  run_123 \
-  --compare mocked-replay.json \
-  --json
-```
-
-Open the console URL without launching a browser:
-
-```bash
-PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli view \
-  --console-url http://127.0.0.1:3018 \
-  --port 0 \
-  --no-open
-```
-
-`--port 0` selects an ephemeral localhost port for the local API bridge. Use `--port <number>` for a stable port, `--keep-alive` to keep the bridge running after the console session ends, `--session-token` when connecting to an already-running bridge, and `--enable-payload-reveal` only for explicit local plaintext inspection.
-
-Evaluate a trace against policy without failing:
+Evaluate a trace against policy:
 
 ```bash
 PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli policy check \
-  --policy fixtures/policies/restrictive-policy.json \
-  --trace fixtures/traces/crm-privacy-review.json \
+  --policy agent-capsule.policy.yaml \
+  --trace-dir .agent-capsule/traces \
   --json
 ```
 
-Fail CI when undeclared high-risk egress remains:
-
-```bash
-PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli policy check \
-  --policy fixtures/policies/restrictive-policy.json \
-  --trace fixtures/traces/crm-privacy-review.json \
-  --fail-on high-risk-egress
-```
-
-Run the pull request privacy and release gate:
+Run the pull-request privacy and release gate:
 
 ```bash
 PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli ci check \
@@ -146,45 +121,39 @@ PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli ci check \
   --json
 ```
 
-`capsule ci check` exits nonzero when undeclared high-risk egress remains, a destination appears in traces but not policy, high-risk data classes reach an unapproved destination, the policy is malformed or below the required version, or a release build lacks a signed manifest with a supported runtime version. The JSON output includes safe findings and annotation objects for CI systems.
-
 Build a signed capsule manifest:
 
 ```bash
 PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli build \
-  --policy fixtures/policies/crm-policy.json \
+  --policy agent-capsule.policy.yaml \
   --output .agent-capsule/manifests/capsule-manifest.json \
-  --prompt-template claim_classification=examples/claims-triage-python/claim-classification.prompt \
-  --tool-schema crm.upsert_account:1.0.0:examples/claims-triage-python/crm-tool.schema.json \
-  --model-provider "Example Model" \
-  --model example-large \
+  --agent-name claims-triage \
+  --agent-version 0.1.0 \
+  --dependency-lockfile requirements.txt \
+  --sbom runtime=sbom.spdx.json \
+  --aibom model_inventory=aibom.json \
+  --slsa-provenance slsa-provenance.json \
+  --slsa-level 1 \
   --required-secret MODEL_PROVIDER_API_KEY \
   --usage-meter claim_count:claim
 ```
 
-Prompt templates, tool schemas, model config files, dependency lockfiles, and policies are hashed into the manifest. Prompt template plaintext and signature values are not printed by build or inspect output.
+SBOM, AIBOM, and SLSA inputs are stored as hash bindings in the manifest. They do not claim external SLSA/SBOM/AIBOM certification unless independent verifier evidence is separately attached to the enterprise trust record.
 
-Create a confidential-like customer demo:
+Create a customer verification bundle:
 
 ```bash
-PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli demo create \
+PYTHONPATH="cli/src:$PYTHONPATH" python3 -m agent_capsule_cli proof create \
   --customer acme-insurance \
   --mode confidential \
   --manifest .agent-capsule/manifests/capsule-manifest.json \
   --policy agent-capsule.policy.yaml \
   --trace-dir .agent-capsule/traces \
   --secret MODEL_PROVIDER_API_KEY \
-  --secret CRM_API_KEY \
-  --output-dir .agent-capsule/demos
+  --output-dir .agent-capsule/proofs
 ```
 
-`capsule demo create` requires a valid signed manifest, a policy matching the manifest policy hash, no undeclared high-risk egress in supplied traces, a supported runtime, verified attestation evidence, and all manifest-required secret names to be configured. The local default environment provider is `local-confidential-like`; it exercises the Confidential mode gates without claiming hosted confidential hardware.
-
-Run tests:
-
-```bash
-bash ci/check-phase14.sh
-```
+`capsule proof create` requires a valid signed manifest, a policy matching the manifest policy hash, no undeclared high-risk egress in supplied traces, a supported runtime, verified attestation evidence, and all manifest-required secret names to be configured. The local default provider validates the workflow without claiming hosted confidential hardware.
 
 ## Safety Notes
 
@@ -192,13 +161,13 @@ bash ci/check-phase14.sh
 - `trace export --safe` reads trace metadata and payload indexes only; it does not decrypt raw payload sidecars.
 - `trace replay` defaults to structural metadata-only replay.
 - `trace replay --mode approved_plaintext` fails unless `--approve-plaintext` is provided, and still does not export plaintext payload values.
-- `view` starts a localhost-only API bridge by default, generates a console URL with an ephemeral session token, and shuts the bridge down when the console ends the session unless `--keep-alive` is set.
-- The local API bridge returns safe trace metadata, privacy maps, policy decisions, and replay artifacts without decrypting raw payload sidecars.
+- `view` starts a localhost-only API bridge by default, generates a signed console URL, and shuts the bridge down when the console ends the session unless `--keep-alive` is set.
 - `view --enable-payload-reveal` is required before the local reveal endpoint can decrypt a payload, and reveal attempts are written to the local audit log.
-- `manifest inspect` prints safe manifest metadata and does not print signature values.
-- `build` creates a signed manifest and build report with hashes for dependencies, prompts, tools, model configuration, and policy.
-- `policy check` prints policy findings and suggestions from safe metadata only.
-- `ci check` prints safe policy and release findings only; it does not print payload plaintext or manifest signature values.
-- `demo create` releases only secret names after runtime verification and writes safe customer verification, vendor telemetry, attestation, and support artifacts without secret values or manifest signature values.
+- `manifest inspect`, `policy check`, `ci check`, and `proof create` print safe metadata only; they do not print payload plaintext or manifest signature values.
 - `run --mode guard` fails closed when policy cannot load, blocks disallowed supported calls, and records safe policy decisions without printing raw payloads.
-- The CLI does not decrypt raw payload sidecars for trace listing, safe trace export, structural replay, mocked replay, redacted replay, manifest inspection, policy checks, CI checks, or demo creation.
+
+## Tests
+
+```bash
+PYTHONPATH="cli/src:local-api/src:policy-engine/src:sdk-python/src:$PYTHONPATH" python3 -m pytest cli/tests
+```

@@ -1,8 +1,10 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { createHash, randomUUID } from "node:crypto";
+import { createCipheriv, createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 
-export const SDK_VERSION = "0.1.0-beta.1";
+export const SDK_VERSION = "0.1.0";
 
 export type Mode = "observe" | "guard" | "confidential";
 export type Action = "allow" | "allow_fields" | "redact" | "require_approval" | "block" | "warn" | "not_evaluated";
@@ -85,6 +87,20 @@ export interface TraceRecord {
     allowed_data_classes: string[];
     observed_data_classes: string[];
   }>;
+}
+
+export interface PayloadIndexRecord {
+  payload_id: string;
+  trace_id: string;
+  run_id: string;
+  span_id: string;
+  kind: string;
+  content_hash: string;
+  path: string;
+}
+
+interface PayloadStoreRecord extends PayloadIndexRecord {
+  payload: unknown;
 }
 
 export const DATA_CLASS_RISK: Record<string, Risk> = {
@@ -238,11 +254,12 @@ export function zodClassified<T extends z.ZodTypeAny>(schema: T, dataClasses: st
 
 type ApprovalHandler = (request: { decision: PolicyDecision; destination: Destination; data_classes: string[] }) => boolean | Promise<boolean>;
 
-interface CapsuleOptions {
+export interface CapsuleOptions {
   mode: Mode;
   policy: Policy;
   agentName: string;
   agentVersion?: string;
+  traceDir?: string;
   approvalHandler?: ApprovalHandler;
 }
 
@@ -252,6 +269,7 @@ interface RunContext {
   createdAt: string;
   spans: SpanRecord[];
   destinations: Map<string, TraceRecord["destinations"][number]>;
+  payloads: PayloadStoreRecord[];
 }
 
 export class Capsule {
@@ -260,16 +278,23 @@ export class Capsule {
 
   constructor(private readonly options: CapsuleOptions) {}
 
-  async run<T>(name: string, fn: () => Promise<T> | T, runId = `run_${safeId(name)}`): Promise<T> {
+  async run<T>(name: string, fn: () => Promise<T> | T, runId?: string): Promise<T> {
+    const suffix = randomSuffix();
+    const effectiveRunId = normalizeRunId(runId ?? `run_${safeId(name)}_${suffix}`);
     const run: RunContext = {
-      runId,
-      traceId: `trc_${safeId(name)}`,
+      runId: effectiveRunId,
+      traceId: `trc_${safeId(name)}_${suffix}`,
       createdAt: new Date().toISOString(),
       spans: [],
-      destinations: new Map()
+      destinations: new Map(),
+      payloads: []
     };
     this.lastRun = run;
-    return await this.context.run(run, async () => await fn());
+    try {
+      return await this.context.run(run, async () => await fn());
+    } finally {
+      this.writeTraceStoreForRun(run);
+    }
   }
 
   wrapTool<TArgs extends unknown[], TResult>(
@@ -293,6 +318,21 @@ export class Capsule {
     if (!run) {
       throw new Error("no run has completed");
     }
+    return this.traceFromRun(run);
+  }
+
+  writeTraceStore(traceDir = this.options.traceDir ?? process.env.AGENT_CAPSULE_TRACE_DIR): string {
+    const run = this.lastRun;
+    if (!run) {
+      throw new Error("no run has completed");
+    }
+    if (!traceDir) {
+      throw new Error("traceDir is required to write a local Agent Capsule trace store");
+    }
+    return writeTraceStore(traceDir, this.traceFromRun(run), run.payloads);
+  }
+
+  private traceFromRun(run: RunContext): TraceRecord {
     return {
       trace_schema_version: 1,
       trace_id: run.traceId,
@@ -306,6 +346,14 @@ export class Capsule {
       spans: run.spans,
       destinations: [...run.destinations.values()].sort((a, b) => a.id.localeCompare(b.id))
     };
+  }
+
+  private writeTraceStoreForRun(run: RunContext): void {
+    const traceDir = this.options.traceDir ?? process.env.AGENT_CAPSULE_TRACE_DIR;
+    if (!traceDir) {
+      return;
+    }
+    writeTraceStore(traceDir, this.traceFromRun(run), run.payloads);
   }
 
   private wrapCall<TArgs extends unknown[], TResult>(
@@ -322,6 +370,8 @@ export class Capsule {
 
       const payload = args.length === 1 ? args[0] : args;
       const dataClasses = classifyPayload(payload);
+      const payloadHash = contentHash(payload);
+      const spanId = `spn_${randomUUID().replaceAll("-", "")}`;
       const decision = evaluatePolicy(
         this.options.policy,
         destination.id,
@@ -374,8 +424,18 @@ export class Capsule {
         }
         throw error;
       } finally {
+        run.payloads.push({
+          payload_id: `${spanId}-input`,
+          trace_id: run.traceId,
+          run_id: run.runId,
+          span_id: spanId,
+          kind: "input",
+          content_hash: payloadHash,
+          path: `payloads/${run.traceId}/${spanId}-input.enc`,
+          payload
+        });
         run.spans.push({
-          span_id: `spn_${randomUUID().replaceAll("-", "")}`,
+          span_id: spanId,
           parent_span_id: null,
           component_type: componentType,
           component_name: componentName,
@@ -384,7 +444,7 @@ export class Capsule {
           status,
           payload_size_bytes: payloadSize(payload),
           token_count: null,
-          content_hash: contentHash(payload),
+          content_hash: payloadHash,
           data_classes: dataClasses,
           destination_id: destination.id,
           policy_decision: decision,
@@ -397,6 +457,79 @@ export class Capsule {
 }
 
 export class CapsuleGuardError extends Error {}
+
+function writeTraceStore(traceDir: string, trace: TraceRecord, payloads: PayloadStoreRecord[]): string {
+  const metadataPath = join(traceDir, "metadata", `${trace.trace_id}.json`);
+  const indexPath = join(traceDir, "payload-index", `${trace.trace_id}.json`);
+  mkdirSync(dirname(metadataPath), { recursive: true });
+  mkdirSync(dirname(indexPath), { recursive: true });
+  const key = loadOrCreateFernetKey(traceDir);
+  const payloadIndex = payloads.map(({ payload: _payload, ...record }) => record);
+  for (const record of payloads) {
+    const payloadPath = join(traceDir, record.path);
+    mkdirSync(dirname(payloadPath), { recursive: true });
+    writeFileSync(payloadPath, encryptPayloadSidecar(key, trace, record));
+  }
+  writeFileSync(metadataPath, `${JSON.stringify(trace, null, 2)}\n`, "utf8");
+  writeFileSync(indexPath, `${JSON.stringify(payloadIndex, null, 2)}\n`, "utf8");
+  return metadataPath;
+}
+
+function loadOrCreateFernetKey(traceDir: string): Buffer {
+  const envKey = process.env.AGENT_CAPSULE_TRACE_KEY?.trim();
+  if (envKey) {
+    return decodeFernetKey(envKey);
+  }
+
+  const keyPath = join(traceDir, "keys", "local.key");
+  mkdirSync(dirname(keyPath), { recursive: true });
+  if (existsSync(keyPath)) {
+    return decodeFernetKey(readFileSync(keyPath, "utf8").trim());
+  }
+
+  const key = randomBytes(32);
+  writeFileSync(keyPath, `${base64UrlEncode(key)}\n`, { encoding: "utf8", mode: 0o600 });
+  try {
+    chmodSync(keyPath, 0o600);
+  } catch {
+    // Best effort only; Windows and some mounted filesystems do not support POSIX modes.
+  }
+  return key;
+}
+
+function decodeFernetKey(value: string): Buffer {
+  const key = Buffer.from(value.replaceAll("-", "+").replaceAll("_", "/"), "base64");
+  if (key.length !== 32) {
+    throw new Error("AGENT_CAPSULE_TRACE_KEY must be a url-safe base64 encoded 32-byte Fernet key");
+  }
+  return key;
+}
+
+function encryptPayloadSidecar(key: Buffer, trace: TraceRecord, record: PayloadStoreRecord): Buffer {
+  const signingKey = key.subarray(0, 16);
+  const encryptionKey = key.subarray(16, 32);
+  const iv = randomBytes(16);
+  const plaintext = JSON.stringify({
+    payload_schema_version: 1,
+    trace_id: trace.trace_id,
+    run_id: trace.run_id,
+    span_id: record.span_id,
+    kind: record.kind,
+    content_hash: record.content_hash,
+    payload: record.payload
+  });
+  const cipher = createCipheriv("aes-128-cbc", encryptionKey, iv);
+  const ciphertext = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  const timestamp = Buffer.alloc(8);
+  timestamp.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 1000)));
+  const body = Buffer.concat([Buffer.from([0x80]), timestamp, iv, ciphertext]);
+  const hmac = createHmac("sha256", signingKey).update(body).digest();
+  return Buffer.from(base64UrlEncode(Buffer.concat([body, hmac])));
+}
+
+function base64UrlEncode(value: Buffer): string {
+  return value.toString("base64").replaceAll("+", "-").replaceAll("/", "_");
+}
 
 function transformArguments(args: unknown[], action: Action, fields: string[]): unknown[] {
   return args.map((arg) => action === "redact" ? redactPayload(arg, fields) : allowFieldsPayload(arg, fields));
@@ -503,4 +636,12 @@ function replacer(_key: string, value: unknown): unknown {
 function safeId(value: string): string {
   const slug = value.toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "");
   return slug || randomUUID().replaceAll("-", "");
+}
+
+function normalizeRunId(value: string): string {
+  return value.startsWith("run_") ? value : `run_${safeId(value)}`;
+}
+
+function randomSuffix(): string {
+  return randomUUID().replaceAll("-", "").slice(0, 12);
 }

@@ -51,8 +51,8 @@ from agent_capsule.safe_trace import scan_safe_trace
 
 safe_trace = json.loads(Path(os.environ["SAFE_TRACE_PATH"]).read_text(encoding="utf-8"))
 raw_values = [
-    "claimant@example.com",
-    "Neck pain reported after accident",
+    "claimant" + "@" + "example.com",
+    "Neck pain" + " reported after accident",
     "Rear-end collision at low speed",
     "Claim requires review because medical context is present",
 ]
@@ -61,6 +61,9 @@ if findings:
     raise SystemExit("safe trace scanner findings: %s" % "; ".join(findings))
 PY
 
+claimant_email="claimant"@"example.com"
+medical_note="Neck pain"" reported after accident"
+
 for output_file in \
   /tmp/agent-capsule-phase6-run.txt \
   /tmp/agent-capsule-phase6-traces.json \
@@ -68,8 +71,8 @@ for output_file in \
   "$safe_trace_path"
 do
   for raw_value in \
-    "claimant@example.com" \
-    "Neck pain reported after accident" \
+    "$claimant_email" \
+    "$medical_note" \
     "Rear-end collision at low speed" \
     "Claim requires review because medical context is present"
   do

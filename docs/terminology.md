@@ -8,7 +8,7 @@ The product and signed artifact used to debug, package, verify, and deploy priva
 
 ## Capsule
 
-The runtime wrapper and release artifact that binds agent metadata, policy, manifest, dependencies, tools, model configuration, network destinations, and usage meters.
+The runtime wrapper and release artifact that binds agent metadata, policy, manifest, dependencies, tools, model configuration, retrieval/RAG corpus, memory baseline, delegation chain, HITL approval policies, network destinations, and usage meters.
 
 ## Run
 
@@ -48,7 +48,7 @@ A shareable trace artifact with plaintext sensitive payloads removed or hashed w
 
 ## Manifest
 
-A signed capsule metadata file containing agent version, runtime version, SDK version, dependency hashes, prompt template hashes, tool definitions, model configuration, policy hash, network destinations, required secrets, usage meters, and signature.
+A signed capsule metadata file containing agent version, runtime version, SDK version, dependency hashes, prompt template hashes, tool definitions, model configuration, retrieval/RAG corpus hashes, memory baseline hashes, delegation-chain hashes, HITL approval policy hashes, policy hash, network destinations, required secrets, usage meters, and signature.
 
 ## Observe Mode
 
@@ -61,4 +61,3 @@ Mode that applies policy before supported model calls, tool calls, and network e
 ## Confidential Mode
 
 Mode that runs a packaged agent inside an attested confidential environment and releases protected assets only after verification.
-

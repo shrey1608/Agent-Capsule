@@ -1,4 +1,5 @@
 import argparse
+import base64
 import hashlib
 import hmac
 import json
@@ -9,6 +10,7 @@ import secrets
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 from datetime import datetime, timezone
 from html import escape
@@ -35,9 +37,13 @@ DEFAULT_CAPSULE_DIR = ".agent-capsule"
 DEFAULT_TRACE_DIR = ".agent-capsule/traces"
 DEFAULT_MANIFEST_PATH = ".agent-capsule/manifests/capsule-manifest.json"
 DEFAULT_BUILD_REPORT_PATH = ".agent-capsule/manifests/build-report.json"
-DEFAULT_DEMO_DIR = ".agent-capsule/demos"
+DEFAULT_PROOF_DIR = ".agent-capsule/proofs"
+JWT_AUDIENCE = "agent-capsule-console"
+JWT_ISSUER = "agent-capsule-local-api"
+MIN_EVALUATION_JWT_TTL_SECONDS = 60
+MAX_EVALUATION_JWT_TTL_SECONDS = 8 * 60 * 60
 MIN_SUPPORTED_POLICY_VERSION = 1
-SUPPORTED_DEMO_ENVIRONMENTS = ("local-confidential-like",)
+SUPPORTED_PROOF_ENVIRONMENTS = ("local-confidential-like",)
 KNOWN_LOCKFILES = (
     "requirements.txt",
     "requirements.lock",
@@ -55,8 +61,9 @@ HASH_PATTERN = re.compile(r"^sha256:[a-f0-9]{64}$")
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    effective_argv = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(effective_argv)
     try:
         return args.handler(args)
     except KeyboardInterrupt:
@@ -80,10 +87,10 @@ def build_parser() -> argparse.ArgumentParser:
             "  capsule trace list --json\n"
             "  capsule trace export --safe run_123 --output safe-trace.json\n"
             "  capsule trace replay run_123 --mode structural --output replay.json\n"
-            "  capsule view --console-url http://127.0.0.1:3018 --no-open\n"
+            "  capsule view --console-url http://127.0.0.1:3022 --evaluation-company acme --no-open\n"
             "  capsule policy check --trace trace.json --fail-on high-risk-egress\n"
             "  capsule ci check --policy agent-capsule.policy.yaml --trace trace.json --json\n"
-            "  capsule demo create --customer acme-insurance --mode confidential\n"
+            "  capsule proof create --customer acme-insurance --mode confidential\n"
             "  capsule manifest inspect capsule-manifest.json"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -95,12 +102,20 @@ def build_parser() -> argparse.ArgumentParser:
     init_parser.add_argument("--force", action="store_true", help="overwrite existing generated files")
     init_parser.set_defaults(handler=handle_init)
 
-    run_parser = subparsers.add_parser("run", help="run an instrumented command")
+    run_parser = subparsers.add_parser(
+        "run",
+        help="run an Agent Capsule-instrumented command and record local trace metadata",
+        description=(
+            "Run a local command under Agent Capsule. The command must initialize the SDK "
+            "or wrap model/tool/span calls to produce useful trace metadata. Command stdout "
+            "and stderr are suppressed unless --show-command-output is passed."
+        ),
+    )
     add_common_output(run_parser)
     run_parser.add_argument("--mode", default="observe", choices=["observe", "guard", "confidential"])
-    run_parser.add_argument("--trace-dir", default=None)
-    run_parser.add_argument("--policy", default=None)
-    run_parser.add_argument("--show-command-output", action="store_true")
+    run_parser.add_argument("--trace-dir", default=None, help="local trace store directory; defaults to .agent-capsule/traces")
+    run_parser.add_argument("--policy", default=None, help="policy file used for guard/confidential checks")
+    run_parser.add_argument("--show-command-output", action="store_true", help="stream the wrapped command output to this terminal")
     run_parser.add_argument("command", nargs=argparse.REMAINDER)
     run_parser.set_defaults(handler=handle_run)
 
@@ -185,6 +200,16 @@ def build_parser() -> argparse.ArgumentParser:
     build_capsule_parser.add_argument("--model-provider", default="unspecified")
     build_capsule_parser.add_argument("--model", default="unspecified")
     build_capsule_parser.add_argument("--model-config", default=None)
+    build_capsule_parser.add_argument("--retrieval-corpus", action="append", default=[], help="NAME=PATH or PATH")
+    build_capsule_parser.add_argument("--memory-baseline", action="append", default=[], help="NAME=PATH or PATH")
+    build_capsule_parser.add_argument("--delegation-chain", action="append", default=[], help="NAME=PATH or PATH")
+    build_capsule_parser.add_argument("--hitl-approval-policy", action="append", default=[], help="NAME=PATH or PATH")
+    build_capsule_parser.add_argument("--sbom", action="append", default=[], help="NAME=PATH or PATH")
+    build_capsule_parser.add_argument("--aibom", action="append", default=[], help="NAME=PATH or PATH")
+    build_capsule_parser.add_argument("--cbom", action="append", default=[], help="NAME=PATH or PATH")
+    build_capsule_parser.add_argument("--slsa-provenance", default=None, help="SLSA provenance JSON or attestation path")
+    build_capsule_parser.add_argument("--slsa-level", type=int, default=None, choices=[0, 1, 2, 3, 4])
+    build_capsule_parser.add_argument("--transparency-log-anchor", action="append", default=[], help="NAME=PATH or PATH")
     build_capsule_parser.add_argument("--required-secret", action="append", default=[])
     build_capsule_parser.add_argument("--usage-meter", action="append", default=[], help="NAME:UNIT")
     build_capsule_parser.add_argument("--signing-key", default=None)
@@ -198,39 +223,33 @@ def build_parser() -> argparse.ArgumentParser:
     manifest_inspect_parser.add_argument("manifest", nargs="?")
     manifest_inspect_parser.set_defaults(handler=handle_manifest_inspect)
 
-    demo_parser = subparsers.add_parser("demo", help="create confidential customer demos")
-    demo_subparsers = demo_parser.add_subparsers(dest="demo_command", required=True)
-    demo_create_parser = demo_subparsers.add_parser("create", help="prepare a private customer proof of concept")
-    add_common_output(demo_create_parser)
-    demo_create_parser.add_argument("--customer", required=True)
-    demo_create_parser.add_argument("--mode", default="confidential", choices=["confidential"])
-    demo_create_parser.add_argument("--manifest", default=DEFAULT_MANIFEST_PATH)
-    demo_create_parser.add_argument("--policy", default=DEFAULT_POLICY_PATH)
-    demo_create_parser.add_argument("--trace", action="append", default=[], help="trace metadata JSON or directory to evaluate")
-    demo_create_parser.add_argument("--trace-dir", default=None, help="trace store or metadata directory to evaluate")
-    demo_create_parser.add_argument("--output-dir", default=DEFAULT_DEMO_DIR)
-    demo_create_parser.add_argument(
-        "--environment-provider",
-        default="local-confidential-like",
-        choices=SUPPORTED_DEMO_ENVIRONMENTS,
-    )
-    demo_create_parser.add_argument("--attestation-evidence", default=None, help="JSON attestation evidence to capture")
-    demo_create_parser.add_argument("--secret-provider", default="manual", choices=["manual", "env", "none"])
-    demo_create_parser.add_argument("--secret", action="append", default=[], help="required secret name available for release")
-    demo_create_parser.set_defaults(handler=handle_demo_create)
+    add_customer_proof_parser(subparsers, "proof", "create release verification bundles")
 
-    view_parser = subparsers.add_parser("view", help="open the local Agent Capsule Console")
+    view_parser = subparsers.add_parser(
+        "view",
+        help="issue a signed local console URL for safe trace review",
+        description=(
+            "Start or connect to a localhost-only bridge and issue a signed evaluation JWT URL. "
+            "Signed URLs, JWTs, and raw session tokens are secret-bearing local credentials; "
+            "do not post them in public tickets or logs."
+        ),
+    )
     add_common_output(view_parser)
-    view_parser.add_argument("--console-url", default="http://127.0.0.1:3018")
-    view_parser.add_argument("--bridge-url", default=None, help="use an already-running local API bridge")
-    view_parser.add_argument("--trace-dir", default=None)
-    view_parser.add_argument("--policy", default=None)
-    view_parser.add_argument("--manifest", default=None)
+    view_parser.add_argument("--console-url", default="http://127.0.0.1:3022", help="local console URL that will receive the signed bridge parameters")
+    view_parser.add_argument("--bridge-url", default=None, help="advanced/local only: use an already-running local API bridge")
+    view_parser.add_argument("--trace-dir", default=None, help="local trace store directory to review")
+    view_parser.add_argument("--policy", default=None, help="policy file used by evidence and CI suggestions")
+    view_parser.add_argument("--manifest", default=None, help="optional capsule manifest for safe metadata display")
+    view_parser.add_argument("--external-assurance-evidence", default=None, help="optional external assurance evidence JSON to bind into generated trust records")
     view_parser.add_argument("--port", type=int, default=0, help="local API bridge port; 0 selects an ephemeral port")
-    view_parser.add_argument("--session-token", default=None, help="session token for an already-running local bridge")
-    view_parser.add_argument("--no-open", action="store_true")
-    view_parser.add_argument("--enable-payload-reveal", action="store_true")
-    view_parser.add_argument("--keep-alive", action="store_true")
+    view_parser.add_argument("--session-token", default=None, help="advanced/local only: raw bridge session token; do not share")
+    view_parser.add_argument("--evaluation-subject", default="local-evaluator", help="subject claim for the generated evaluation JWT")
+    view_parser.add_argument("--evaluation-company", default="Local Evaluation", help="company claim for the generated evaluation JWT")
+    view_parser.add_argument("--evaluation-ttl-minutes", type=int, default=120, help="generated evaluation JWT lifetime in minutes")
+    view_parser.add_argument("--no-open", action="store_true", help="print the signed URL without opening a browser")
+    view_parser.add_argument("--enable-payload-reveal", action="store_true", help="advanced/local only: allow audited raw payload reveal endpoints")
+    view_parser.add_argument("--allow-source-checkout-examples", action="store_true", help="advanced/local only: allow developer source-checkout scenario endpoints")
+    view_parser.add_argument("--keep-alive", action="store_true", help="keep the localhost bridge running after the console opens")
     view_parser.set_defaults(handler=handle_view)
 
     return parser
@@ -238,6 +257,33 @@ def build_parser() -> argparse.ArgumentParser:
 
 def add_common_output(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true", help="print machine-readable JSON")
+
+
+def add_customer_proof_parser(
+    subparsers: argparse._SubParsersAction,
+    command_name: str,
+    help_text: str,
+) -> None:
+    proof_parser = subparsers.add_parser(command_name, help=help_text)
+    proof_subparsers = proof_parser.add_subparsers(dest="proof_command", required=True)
+    proof_create_parser = proof_subparsers.add_parser("create", help="prepare a private release verification bundle")
+    add_common_output(proof_create_parser)
+    proof_create_parser.add_argument("--customer", required=True)
+    proof_create_parser.add_argument("--mode", default="confidential", choices=["confidential"])
+    proof_create_parser.add_argument("--manifest", default=DEFAULT_MANIFEST_PATH)
+    proof_create_parser.add_argument("--policy", default=DEFAULT_POLICY_PATH)
+    proof_create_parser.add_argument("--trace", action="append", default=[], help="trace metadata JSON or directory to evaluate")
+    proof_create_parser.add_argument("--trace-dir", default=None, help="trace store or metadata directory to evaluate")
+    proof_create_parser.add_argument("--output-dir", default=DEFAULT_PROOF_DIR)
+    proof_create_parser.add_argument(
+        "--environment-provider",
+        default="local-confidential-like",
+        choices=SUPPORTED_PROOF_ENVIRONMENTS,
+    )
+    proof_create_parser.add_argument("--attestation-evidence", default=None, help="JSON attestation evidence to capture")
+    proof_create_parser.add_argument("--secret-provider", default="manual", choices=["manual", "env", "none"])
+    proof_create_parser.add_argument("--secret", action="append", default=[], help="required secret name available for release")
+    proof_create_parser.set_defaults(handler=handle_proof_create)
 
 
 def handle_init(args: argparse.Namespace) -> int:
@@ -304,6 +350,7 @@ def handle_run(args: argparse.Namespace) -> int:
     env["AGENT_CAPSULE_MODE"] = args.mode
     env["AGENT_CAPSULE_TRACE_DIR"] = trace_dir
     env["AGENT_CAPSULE_POLICY"] = policy_path
+    env["PYTHONPATH"] = local_api_pythonpath(env.get("PYTHONPATH", ""))
 
     completed = subprocess.run(
         command,
@@ -665,6 +712,15 @@ def handle_build(args: argparse.Namespace) -> int:
         "dependency_count": len(manifest["dependency_hashes"]),
         "prompt_template_count": len(manifest["prompt_template_hashes"]),
         "tool_count": len(manifest["tool_definitions"]),
+        "retrieval_corpus_count": len(manifest["retrieval_corpus_hashes"]),
+        "memory_baseline_count": len(manifest["memory_baseline_hashes"]),
+        "delegation_chain_count": len(manifest["delegation_chain_hashes"]),
+        "hitl_approval_policy_count": len(manifest["hitl_approval_policy_hashes"]),
+        "sbom_count": len(manifest["sbom_hashes"]),
+        "aibom_count": len(manifest["aibom_hashes"]),
+        "cbom_count": len(manifest["cbom_hashes"]),
+        "slsa_level": manifest["slsa_level"],
+        "transparency_log_anchor_count": len(manifest["transparency_log_anchors"]),
     }
     output(args, result, text_lines=[
         "Capsule manifest written: %s" % output_path,
@@ -724,6 +780,16 @@ def handle_manifest_inspect(args: argparse.Namespace) -> int:
         "prompt_template_hashes": manifest.get("prompt_template_hashes", {}),
         "tool_definitions": manifest.get("tool_definitions", []),
         "model_configuration": manifest.get("model_configuration", {}),
+        "retrieval_corpus_hashes": manifest.get("retrieval_corpus_hashes", {}),
+        "memory_baseline_hashes": manifest.get("memory_baseline_hashes", {}),
+        "delegation_chain_hashes": manifest.get("delegation_chain_hashes", {}),
+        "hitl_approval_policy_hashes": manifest.get("hitl_approval_policy_hashes", {}),
+        "sbom_hashes": manifest.get("sbom_hashes", {}),
+        "aibom_hashes": manifest.get("aibom_hashes", {}),
+        "cbom_hashes": manifest.get("cbom_hashes", {}),
+        "slsa_provenance_hash": manifest.get("slsa_provenance_hash"),
+        "slsa_level": manifest.get("slsa_level"),
+        "transparency_log_anchors": manifest.get("transparency_log_anchors", {}),
         "policy_hash": manifest.get("policy_hash"),
         "policy_version": manifest.get("policy_version"),
         "network_destinations": manifest.get("network_destinations", []),
@@ -749,10 +815,10 @@ def handle_manifest_inspect(args: argparse.Namespace) -> int:
     return 0
 
 
-def handle_demo_create(args: argparse.Namespace) -> int:
+def handle_proof_create(args: argparse.Namespace) -> int:
     customer_id = safe_slug(args.customer)
-    demo_dir = Path(args.output_dir) / customer_id
-    demo_dir.mkdir(parents=True, exist_ok=True)
+    proof_dir = Path(args.output_dir) / customer_id
+    proof_dir.mkdir(parents=True, exist_ok=True)
 
     created_at = utc_now()
     findings: List[Dict[str, Any]] = []
@@ -762,57 +828,57 @@ def handle_demo_create(args: argparse.Namespace) -> int:
     manifest = None
     policy = None
 
-    manifest, manifest_findings = load_demo_manifest(manifest_path)
+    manifest, manifest_findings = load_proof_manifest(manifest_path)
     findings.extend(manifest_findings)
 
     if not policy_path.exists():
-        findings.append(demo_finding("policy_missing", "Policy file was not found.", policy_path))
+        findings.append(proof_finding("policy_missing", "Policy file was not found.", policy_path))
     else:
         policy_errors = validate_policy_file(policy_path)
         if policy_errors:
             for error in policy_errors:
-                findings.append(demo_finding("policy_malformed", "Policy file is malformed or invalid: %s" % error, policy_path))
+                findings.append(proof_finding("policy_malformed", "Policy file is malformed or invalid: %s" % error, policy_path))
         else:
             policy = load_policy_file(policy_path)
 
     if manifest is not None and policy is not None:
-        findings.extend(validate_demo_manifest_policy(manifest, manifest_path, policy, policy_path))
-        findings.extend(validate_demo_privacy(policy, trace_paths))
+        findings.extend(validate_proof_manifest_policy(manifest, manifest_path, policy, policy_path))
+        findings.extend(validate_proof_privacy(policy, trace_paths))
 
-    environment = demo_environment(args, manifest_path, manifest, created_at, preflight_ok=not findings)
+    environment = proof_environment(args, manifest_path, manifest, created_at, preflight_ok=not findings)
     attestation = None
     secret_release = blocked_secret_release(manifest, args.secret_provider, "preflight_failed")
 
     if not findings:
-        attestation = capture_demo_attestation(args, manifest, manifest_path, demo_dir, environment)
+        attestation = capture_proof_attestation(args, manifest, manifest_path, proof_dir, environment)
         if not attestation.get("verified"):
-            findings.append(demo_finding(
+            findings.append(proof_finding(
                 "attestation_failed",
                 "Runtime attestation did not verify, so secrets were not released.",
                 Path(args.attestation_evidence) if args.attestation_evidence else None,
             ))
 
     if not findings and attestation is not None:
-        secret_release = release_demo_secrets(args, manifest, attestation)
+        secret_release = release_proof_secrets(args, manifest, attestation)
         if secret_release["missing_secret_names"]:
-            findings.append(demo_finding(
+            findings.append(proof_finding(
                 "missing_required_secrets",
                 "Required secrets are not configured for release.",
                 manifest_path,
             ))
         elif not secret_release["released"]:
-            findings.append(demo_finding(
+            findings.append(proof_finding(
                 "secret_release_blocked",
                 "Secrets were not released because runtime verification was incomplete.",
                 manifest_path,
             ))
     elif attestation is None:
-        attestation = skipped_demo_attestation(args, manifest_path, demo_dir)
+        attestation = skipped_proof_attestation(args, manifest_path, proof_dir)
 
     ok = not findings
     safe_manifest = safe_manifest_summary(manifest, manifest_path) if manifest is not None else {}
     policy_summary = safe_policy_summary(policy, policy_path) if policy is not None else {}
-    privacy_summary = demo_privacy_summary(policy, trace_paths) if policy is not None else []
+    privacy_summary = proof_privacy_summary(policy, trace_paths) if policy is not None else []
 
     telemetry = build_vendor_telemetry(
         ok=ok,
@@ -826,10 +892,10 @@ def handle_demo_create(args: argparse.Namespace) -> int:
         trace_paths=trace_paths,
         findings=findings,
     )
-    telemetry_path = demo_dir / "vendor-telemetry.json"
+    telemetry_path = proof_dir / "vendor-telemetry.json"
     telemetry_path.write_text(json.dumps(telemetry, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
-    verification_page_path = demo_dir / "customer-verification.html"
+    verification_page_path = proof_dir / "customer-verification.html"
     verification_page_path.write_text(
         render_customer_verification_page(
             customer=args.customer,
@@ -847,7 +913,7 @@ def handle_demo_create(args: argparse.Namespace) -> int:
 
     support_bundle_path = None
     if not ok:
-        support_bundle_path = demo_dir / "support-bundle.json"
+        support_bundle_path = proof_dir / "support-bundle.json"
         support_bundle = build_support_bundle(
             customer=args.customer,
             created_at=created_at,
@@ -866,7 +932,7 @@ def handle_demo_create(args: argparse.Namespace) -> int:
         "ok": ok,
         "customer": args.customer,
         "mode": args.mode,
-        "demo_dir": str(demo_dir),
+        "proof_dir": str(proof_dir),
         "manifest": str(manifest_path),
         "policy": str(policy_path),
         "trace_count": len(trace_paths),
@@ -891,14 +957,14 @@ def handle_demo_create(args: argparse.Namespace) -> int:
     }
     if ok:
         output(args, result, text_lines=[
-            "Confidential demo prepared for %s." % args.customer,
+            "Release verification bundle prepared for %s." % args.customer,
             "Verification page: %s" % verification_page_path,
             "Vendor telemetry: %s" % telemetry_path,
         ])
         return 0
 
     output(args, result, text_lines=[
-        "Confidential demo creation failed for %s." % args.customer,
+        "Release verification bundle creation failed for %s." % args.customer,
         "Support bundle: %s" % support_bundle_path,
         format_ci_findings(findings),
     ])
@@ -907,6 +973,18 @@ def handle_demo_create(args: argparse.Namespace) -> int:
 
 def handle_view(args: argparse.Namespace) -> int:
     session_token = args.session_token or secrets.token_urlsafe(24)
+    token_ttl_seconds = bounded_evaluation_jwt_ttl_seconds(max(1, int(args.evaluation_ttl_minutes)) * 60)
+    evaluation_token = create_evaluation_jwt(
+        session_token,
+        subject=args.evaluation_subject,
+        company=args.evaluation_company,
+        ttl_seconds=token_ttl_seconds,
+        session_token=session_token,
+    )
+    evaluation_token_expires_at = datetime.fromtimestamp(
+        int(time.time()) + token_ttl_seconds,
+        tz=timezone.utc,
+    ).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     bridge_url = args.bridge_url
     bridge_started = False
     bridge_pid = None
@@ -921,17 +999,23 @@ def handle_view(args: argparse.Namespace) -> int:
             manifest_path=args.manifest,
             port=args.port,
             session_token=session_token,
+            jwt_secret=session_token,
             console_url=args.console_url,
             enable_payload_reveal=args.enable_payload_reveal,
+            allow_source_checkout_examples=args.allow_source_checkout_examples,
             keep_alive=args.keep_alive,
+            external_assurance_evidence_path=args.external_assurance_evidence,
         )
         bridge_url = "http://{host}:{port}".format(host=bridge_info["host"], port=bridge_info["port"])
         bridge_started = True
         bridge_pid = bridge_info.get("pid")
+        bridge_process = bridge_info.get("process")
+    else:
+        bridge_process = None
 
     query = urlencode({
         "bridge": bridge_url,
-        "session": session_token,
+        "jwt": evaluation_token,
     })
     separator = "&" if "?" in args.console_url else "?"
     url = "%s%s%s" % (args.console_url.rstrip("/"), separator, query)
@@ -946,9 +1030,21 @@ def handle_view(args: argparse.Namespace) -> int:
         "bridge_url": bridge_url,
         "bridge_started": bridge_started,
         "bridge_pid": bridge_pid,
-        "session_token_present": True,
+        "auth_scheme": "jwt-hs256",
+        "evaluation_token_present": True,
+        "evaluation_token_expires_at": evaluation_token_expires_at,
     }
     output(args, result, text_lines=["Console URL: %s" % url])
+    if args.keep_alive and bridge_started and bridge_process is not None:
+        try:
+            bridge_process.wait()
+        except KeyboardInterrupt:
+            bridge_process.terminate()
+            try:
+                bridge_process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                bridge_process.kill()
+            return 130
     return 0
 
 
@@ -958,9 +1054,12 @@ def start_local_api_bridge(
     manifest_path: Optional[str],
     port: int,
     session_token: str,
+    jwt_secret: str,
     console_url: str,
     enable_payload_reveal: bool,
+    allow_source_checkout_examples: bool,
     keep_alive: bool,
+    external_assurance_evidence_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     cmd = [
         sys.executable,
@@ -972,17 +1071,20 @@ def start_local_api_bridge(
         "127.0.0.1",
         "--port",
         str(port),
-        "--session-token",
-        session_token,
-        "--allowed-console-origin",
-        origin_from_url(console_url),
+        "--session-token=%s" % session_token,
+        "--jwt-secret=%s" % jwt_secret,
+        "--allowed-console-origin=%s" % origin_from_url(console_url),
     ]
     if policy_path:
         cmd.extend(["--policy", policy_path])
     if manifest_path:
         cmd.extend(["--manifest", manifest_path])
+    if external_assurance_evidence_path:
+        cmd.extend(["--external-assurance-evidence", external_assurance_evidence_path])
     if enable_payload_reveal:
         cmd.append("--enable-payload-reveal")
+    if allow_source_checkout_examples:
+        cmd.append("--allow-source-checkout-examples")
     if keep_alive:
         cmd.append("--keep-alive")
 
@@ -994,11 +1096,12 @@ def start_local_api_bridge(
         stderr=subprocess.PIPE,
         text=True,
         env=env,
+        start_new_session=True,
     )
-    line = read_process_line(process, timeout_seconds=8)
+    line = read_process_line(process, timeout_seconds=20)
     if not line:
         _stdout, stderr = process.communicate(timeout=2)
-        raise RuntimeError("local API bridge failed to start: %s" % safe_error_text(stderr))
+        raise RuntimeError("local API bridge failed to start: %s" % safe_error_text(stderr or _stdout))
     try:
         started = json.loads(line)
     except json.JSONDecodeError as exc:
@@ -1011,6 +1114,7 @@ def start_local_api_bridge(
         "host": started["host"],
         "port": started["port"],
         "pid": process.pid,
+        "process": process,
     }
 
 
@@ -1052,6 +1156,52 @@ def origin_from_url(url: str) -> str:
     return "%s://%s" % (parsed.scheme, parsed.netloc)
 
 
+def bounded_evaluation_jwt_ttl_seconds(ttl_seconds: int) -> int:
+    return min(MAX_EVALUATION_JWT_TTL_SECONDS, max(MIN_EVALUATION_JWT_TTL_SECONDS, int(ttl_seconds)))
+
+
+def create_evaluation_jwt(
+    secret: str,
+    subject: str = "local-evaluator",
+    company: str = "Local Evaluation",
+    ttl_seconds: int = 8 * 60 * 60,
+    session_token: Optional[str] = None,
+) -> str:
+    now = int(time.time())
+    ttl = bounded_evaluation_jwt_ttl_seconds(ttl_seconds)
+    header = {
+        "alg": "HS256",
+        "typ": "JWT",
+    }
+    payload = {
+        "aud": JWT_AUDIENCE,
+        "company": company,
+        "exp": now + ttl,
+        "iat": now,
+        "iss": JWT_ISSUER,
+        "jti": secrets.token_urlsafe(16),
+        "role": "external_evaluator",
+        "sid": _jwt_session_binding(session_token or secret),
+        "sub": subject,
+    }
+    signing_input = "%s.%s" % (_jwt_json(header), _jwt_json(payload))
+    signature = hmac.new(secret.encode("utf-8"), signing_input.encode("utf-8"), hashlib.sha256).digest()
+    return "%s.%s" % (signing_input, _jwt_b64url_encode(signature))
+
+
+def _jwt_json(value: Dict[str, Any]) -> str:
+    payload = json.dumps(value, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    return _jwt_b64url_encode(payload)
+
+
+def _jwt_b64url_encode(value: bytes) -> str:
+    return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
+
+
+def _jwt_session_binding(session_token: str) -> str:
+    return "sha256:%s" % hashlib.sha256(session_token.encode("utf-8")).hexdigest()
+
+
 def safe_error_text(value: str) -> str:
     first = (value or "").splitlines()[0] if value else ""
     return first or "unknown error"
@@ -1071,6 +1221,15 @@ def build_capsule_manifest(
     prompt_template_hashes = prompt_template_hashes_from_args(source_dir, args.prompt_template)
     tool_definitions = tool_definitions_from_args(source_dir, args.tool_schema)
     model_configuration = model_configuration_from_args(source_dir, args.model_provider, args.model, args.model_config)
+    retrieval_corpus_hashes = named_hashes_from_args(source_dir, args.retrieval_corpus)
+    memory_baseline_hashes = named_hashes_from_args(source_dir, args.memory_baseline)
+    delegation_chain_hashes = named_hashes_from_args(source_dir, args.delegation_chain)
+    hitl_approval_policy_hashes = named_hashes_from_args(source_dir, args.hitl_approval_policy)
+    sbom_hashes = named_hashes_from_args(source_dir, args.sbom)
+    aibom_hashes = named_hashes_from_args(source_dir, args.aibom)
+    cbom_hashes = named_hashes_from_args(source_dir, args.cbom)
+    slsa_provenance_hash = hash_optional_file(source_dir, args.slsa_provenance)
+    transparency_log_anchors = named_hashes_from_args(source_dir, args.transparency_log_anchor)
     signing_key = signing_key_bytes(args.signing_key)
 
     manifest = {
@@ -1085,6 +1244,16 @@ def build_capsule_manifest(
         "prompt_template_hashes": prompt_template_hashes,
         "tool_definitions": tool_definitions,
         "model_configuration": model_configuration,
+        "retrieval_corpus_hashes": retrieval_corpus_hashes,
+        "memory_baseline_hashes": memory_baseline_hashes,
+        "delegation_chain_hashes": delegation_chain_hashes,
+        "hitl_approval_policy_hashes": hitl_approval_policy_hashes,
+        "sbom_hashes": sbom_hashes,
+        "aibom_hashes": aibom_hashes,
+        "cbom_hashes": cbom_hashes,
+        "slsa_provenance_hash": slsa_provenance_hash,
+        "slsa_level": args.slsa_level,
+        "transparency_log_anchors": transparency_log_anchors,
         "policy_hash": hash_file(policy_path),
         "policy_version": policy["version"],
         "network_destinations": network_destinations_from_policy(policy),
@@ -1117,11 +1286,24 @@ def dependency_lockfile_hashes(source_dir: Path, explicit_paths: List[str]) -> D
 
 
 def prompt_template_hashes_from_args(source_dir: Path, values: List[str]) -> Dict[str, str]:
+    return named_hashes_from_args(source_dir, values)
+
+
+def named_hashes_from_args(source_dir: Path, values: List[str]) -> Dict[str, str]:
     hashes = {}
     for value in values:
         name, path = parse_named_path(source_dir, value)
         hashes[name] = hash_file(path)
     return dict(sorted(hashes.items()))
+
+
+def hash_optional_file(source_dir: Path, value: Optional[str]) -> Optional[str]:
+    if not value:
+        return None
+    path = resolve_input_path(source_dir, value)
+    if not path.exists() or not path.is_file():
+        raise ValueError("SLSA provenance file not found: %s" % path)
+    return hash_file(path)
 
 
 def tool_definitions_from_args(source_dir: Path, values: List[str]) -> List[Dict[str, str]]:
@@ -1229,6 +1411,16 @@ def build_manifest_report(manifest: Dict[str, Any], output_path: Path, source_di
         "dependency_hashes": manifest["dependency_hashes"],
         "prompt_template_names": sorted(manifest["prompt_template_hashes"].keys()),
         "tool_names": [tool["name"] for tool in manifest["tool_definitions"]],
+        "retrieval_corpus_names": sorted(manifest["retrieval_corpus_hashes"].keys()),
+        "memory_baseline_names": sorted(manifest["memory_baseline_hashes"].keys()),
+        "delegation_chain_names": sorted(manifest["delegation_chain_hashes"].keys()),
+        "hitl_approval_policy_names": sorted(manifest["hitl_approval_policy_hashes"].keys()),
+        "sbom_names": sorted(manifest["sbom_hashes"].keys()),
+        "aibom_names": sorted(manifest["aibom_hashes"].keys()),
+        "cbom_names": sorted(manifest["cbom_hashes"].keys()),
+        "slsa_provenance_hash": manifest["slsa_provenance_hash"],
+        "slsa_level": manifest["slsa_level"],
+        "transparency_log_anchor_names": sorted(manifest["transparency_log_anchors"].keys()),
         "signature": {
             "algorithm": manifest["signature"]["algorithm"],
             "key_id": manifest["signature"]["key_id"],
@@ -1251,6 +1443,16 @@ def validate_manifest_object(manifest: Dict[str, Any]) -> List[str]:
         "prompt_template_hashes",
         "tool_definitions",
         "model_configuration",
+        "retrieval_corpus_hashes",
+        "memory_baseline_hashes",
+        "delegation_chain_hashes",
+        "hitl_approval_policy_hashes",
+        "sbom_hashes",
+        "aibom_hashes",
+        "cbom_hashes",
+        "slsa_provenance_hash",
+        "slsa_level",
+        "transparency_log_anchors",
         "policy_hash",
         "policy_version",
         "network_destinations",
@@ -1276,6 +1478,23 @@ def validate_manifest_object(manifest: Dict[str, Any]) -> List[str]:
     for name, value in manifest.get("prompt_template_hashes", {}).items():
         if not _is_hash(value):
             errors.append("prompt template hash for %s is invalid" % name)
+    for field, label in [
+        ("retrieval_corpus_hashes", "retrieval corpus"),
+        ("memory_baseline_hashes", "memory baseline"),
+        ("delegation_chain_hashes", "delegation chain"),
+        ("hitl_approval_policy_hashes", "HITL approval policy"),
+        ("sbom_hashes", "SBOM"),
+        ("aibom_hashes", "AIBOM"),
+        ("cbom_hashes", "CBOM"),
+        ("transparency_log_anchors", "transparency log anchor"),
+    ]:
+        values = manifest.get(field)
+        if not isinstance(values, dict):
+            errors.append("%s must be an object" % field)
+            continue
+        for name, value in values.items():
+            if not _is_hash(value):
+                errors.append("%s hash for %s is invalid" % (label, name))
     for item in manifest.get("tool_definitions", []):
         if not isinstance(item, dict) or not item.get("name") or not item.get("version") or not _is_hash(item.get("schema_hash")):
             errors.append("tool definition is invalid")
@@ -1284,6 +1503,16 @@ def validate_manifest_object(manifest: Dict[str, Any]) -> List[str]:
         errors.append("model_configuration is invalid")
     elif not _is_hash(model_config.get("configuration_hash")):
         errors.append("model_configuration.configuration_hash is invalid")
+    if manifest.get("slsa_provenance_hash") is not None and not _is_hash(manifest.get("slsa_provenance_hash")):
+        errors.append("slsa_provenance_hash must be sha256:<64 hex chars> or null")
+    slsa_level = manifest.get("slsa_level")
+    if slsa_level is not None and (
+        not isinstance(slsa_level, int)
+        or isinstance(slsa_level, bool)
+        or slsa_level < 0
+        or slsa_level > 4
+    ):
+        errors.append("slsa_level must be an integer from 0 to 4 or null")
     if not _is_hash(manifest.get("policy_hash")):
         errors.append("policy_hash is invalid")
     if not isinstance(manifest.get("policy_version"), int) or isinstance(manifest.get("policy_version"), bool):
@@ -1534,29 +1763,29 @@ def release_runtime_supported(manifest: Dict[str, Any]) -> Tuple[bool, str]:
     return False, "Release builds use an unsupported runtime language."
 
 
-def load_demo_manifest(manifest_path: Path) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
+def load_proof_manifest(manifest_path: Path) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
     findings: List[Dict[str, Any]] = []
     if not manifest_path.exists():
-        return None, [demo_finding("manifest_missing", "Signed capsule manifest was not found.", manifest_path)]
+        return None, [proof_finding("manifest_missing", "Signed capsule manifest was not found.", manifest_path)]
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
-        return None, [demo_finding("manifest_malformed", "Capsule manifest JSON is malformed.", manifest_path)]
+        return None, [proof_finding("manifest_malformed", "Capsule manifest JSON is malformed.", manifest_path)]
 
     validation_errors = validate_manifest_object(manifest)
     for error in validation_errors:
-        findings.append(demo_finding("manifest_invalid", "Capsule manifest is invalid: %s" % error, manifest_path))
+        findings.append(proof_finding("manifest_invalid", "Capsule manifest is invalid: %s" % error, manifest_path))
     if isinstance(manifest, dict):
         signature = manifest.get("signature")
         if not isinstance(signature, dict) or not signature.get("value"):
-            findings.append(demo_finding("manifest_signature_missing", "Confidential demos require a signed manifest.", manifest_path))
+            findings.append(proof_finding("manifest_signature_missing", "Release verification bundles require a signed manifest.", manifest_path))
         supported, reason = release_runtime_supported(manifest)
         if not supported:
-            findings.append(demo_finding("runtime_unsupported", reason, manifest_path))
+            findings.append(proof_finding("runtime_unsupported", reason, manifest_path))
     return manifest if isinstance(manifest, dict) else None, findings
 
 
-def validate_demo_manifest_policy(
+def validate_proof_manifest_policy(
     manifest: Dict[str, Any],
     manifest_path: Path,
     policy: Dict[str, Any],
@@ -1565,13 +1794,13 @@ def validate_demo_manifest_policy(
     findings: List[Dict[str, Any]] = []
     actual_policy_hash = hash_file(policy_path)
     if manifest.get("policy_hash") != actual_policy_hash:
-        findings.append(demo_finding(
+        findings.append(proof_finding(
             "manifest_policy_hash_mismatch",
             "Manifest policy hash does not match the selected policy file.",
             manifest_path,
         ))
     if manifest.get("policy_version") != policy.get("version"):
-        findings.append(demo_finding(
+        findings.append(proof_finding(
             "manifest_policy_version_mismatch",
             "Manifest policy version does not match the selected policy file.",
             manifest_path,
@@ -1584,14 +1813,14 @@ def validate_demo_manifest_policy(
         if isinstance(destination, dict) and destination.get("id")
     }
     for destination_id in sorted(manifest_destinations - declared_destinations):
-        findings.append(demo_finding(
+        findings.append(proof_finding(
             "manifest_destination_not_in_policy",
             "Manifest destination %s is not declared in the selected policy." % destination_id,
             manifest_path,
             destination_id=destination_id,
         ))
     for destination_id in sorted(declared_destinations - manifest_destinations):
-        findings.append(demo_finding(
+        findings.append(proof_finding(
             "policy_destination_missing_from_manifest",
             "Policy destination %s is missing from manifest network destinations." % destination_id,
             manifest_path,
@@ -1600,30 +1829,30 @@ def validate_demo_manifest_policy(
     return findings
 
 
-def validate_demo_privacy(policy: Dict[str, Any], trace_paths: List[Path]) -> List[Dict[str, Any]]:
+def validate_proof_privacy(policy: Dict[str, Any], trace_paths: List[Path]) -> List[Dict[str, Any]]:
     findings: List[Dict[str, Any]] = []
     for trace_path in trace_paths:
         if not trace_path.exists():
-            findings.append(demo_finding("trace_missing", "Trace metadata file was not found.", trace_path))
+            findings.append(proof_finding("trace_missing", "Trace metadata file was not found.", trace_path))
             continue
         try:
             trace = load_trace_file(trace_path)
         except PolicyEngineError as exc:
-            findings.append(demo_finding("trace_malformed", "Trace metadata is malformed: %s" % exc, trace_path))
+            findings.append(proof_finding("trace_malformed", "Trace metadata is malformed: %s" % exc, trace_path))
             continue
         privacy_map = generate_privacy_map(trace, policy)
         for finding in privacy_map.get("findings", []):
             if finding.get("kind") == "undeclared_high_risk_egress":
-                findings.append(demo_finding(
+                findings.append(proof_finding(
                     "undeclared_high_risk_egress",
-                    "Confidential demos cannot start while undeclared high-risk egress remains.",
+                    "Release verification bundles cannot start while undeclared high-risk egress remains.",
                     trace_path,
                     destination_id=finding.get("destination_id"),
                     risk=finding.get("risk"),
                     data_classes=finding.get("data_classes", []),
                 ))
             elif finding.get("kind") == "undeclared_destination":
-                findings.append(demo_finding(
+                findings.append(proof_finding(
                     "undeclared_destination",
                     "Trace destination %s is not declared in policy." % finding.get("destination_id"),
                     trace_path,
@@ -1634,7 +1863,7 @@ def validate_demo_privacy(policy: Dict[str, Any], trace_paths: List[Path]) -> Li
     return dedupe_ci_findings(findings)
 
 
-def demo_environment(
+def proof_environment(
     args: argparse.Namespace,
     manifest_path: Path,
     manifest: Optional[Dict[str, Any]],
@@ -1658,11 +1887,11 @@ def demo_environment(
     }
 
 
-def capture_demo_attestation(
+def capture_proof_attestation(
     args: argparse.Namespace,
     manifest: Dict[str, Any],
     manifest_path: Path,
-    demo_dir: Path,
+    proof_dir: Path,
     environment: Dict[str, Any],
 ) -> Dict[str, Any]:
     manifest_hash = hash_file(manifest_path)
@@ -1689,7 +1918,7 @@ def capture_demo_attestation(
     provider = str(evidence.get("provider") or args.environment_provider)
     status = str(evidence.get("status") or "failed")
     reasons = []
-    if provider not in SUPPORTED_DEMO_ENVIRONMENTS:
+    if provider not in SUPPORTED_PROOF_ENVIRONMENTS:
         reasons.append("unsupported attestation provider")
     if status != "verified":
         reasons.append(str(evidence.get("reason") or "attestation status is not verified"))
@@ -1711,14 +1940,14 @@ def capture_demo_attestation(
         "runtime_version": evidence.get("runtime_version") or manifest.get("runtime_version"),
         "reasons": reasons,
     }
-    (demo_dir / "attestation-result.json").write_text(
+    (proof_dir / "attestation-result.json").write_text(
         json.dumps(safe_attestation, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     return safe_attestation
 
 
-def skipped_demo_attestation(args: argparse.Namespace, manifest_path: Path, demo_dir: Path) -> Dict[str, Any]:
+def skipped_proof_attestation(args: argparse.Namespace, manifest_path: Path, proof_dir: Path) -> Dict[str, Any]:
     safe_attestation = {
         "provider": args.environment_provider,
         "status": "skipped",
@@ -1730,14 +1959,14 @@ def skipped_demo_attestation(args: argparse.Namespace, manifest_path: Path, demo
         "runtime_version": None,
         "reasons": ["preflight failed"],
     }
-    (demo_dir / "attestation-result.json").write_text(
+    (proof_dir / "attestation-result.json").write_text(
         json.dumps(safe_attestation, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     return safe_attestation
 
 
-def release_demo_secrets(
+def release_proof_secrets(
     args: argparse.Namespace,
     manifest: Dict[str, Any],
     attestation: Dict[str, Any],
@@ -1816,6 +2045,15 @@ def safe_manifest_summary(manifest: Dict[str, Any], manifest_path: Path) -> Dict
         "usage_meters": manifest.get("usage_meters", []),
         "model_configuration": manifest.get("model_configuration", {}),
         "tool_definitions": manifest.get("tool_definitions", []),
+        "prompt_template_hashes": manifest.get("prompt_template_hashes", {}),
+        "retrieval_corpus_hashes": manifest.get("retrieval_corpus_hashes", {}),
+        "memory_baseline_hashes": manifest.get("memory_baseline_hashes", {}),
+        "delegation_chain_hashes": manifest.get("delegation_chain_hashes", {}),
+        "hitl_approval_policy_hashes": manifest.get("hitl_approval_policy_hashes", {}),
+        "sbom_hashes": manifest.get("sbom_hashes", {}),
+        "aibom_hashes": manifest.get("aibom_hashes", {}),
+        "slsa_provenance_hash": manifest.get("slsa_provenance_hash"),
+        "slsa_level": manifest.get("slsa_level"),
         "signature": {
             "algorithm": signature.get("algorithm"),
             "key_id": signature.get("key_id"),
@@ -1847,7 +2085,7 @@ def safe_policy_summary(policy: Dict[str, Any], policy_path: Path) -> Dict[str, 
     }
 
 
-def demo_privacy_summary(policy: Dict[str, Any], trace_paths: List[Path]) -> List[Dict[str, Any]]:
+def proof_privacy_summary(policy: Dict[str, Any], trace_paths: List[Path]) -> List[Dict[str, Any]]:
     summaries = []
     for trace_path in trace_paths:
         if not trace_path.exists():
@@ -1910,6 +2148,18 @@ def build_vendor_telemetry(
             "receipt_hash": secret_release.get("receipt_hash"),
         },
         "usage_meters": manifest.get("usage_meters", []),
+        "manifest_artifacts": {
+            "prompt_template_names": sorted((manifest.get("prompt_template_hashes") or {}).keys()),
+            "tool_names": [tool.get("name") for tool in manifest.get("tool_definitions", []) if isinstance(tool, dict)],
+            "retrieval_corpus_names": sorted((manifest.get("retrieval_corpus_hashes") or {}).keys()),
+            "memory_baseline_names": sorted((manifest.get("memory_baseline_hashes") or {}).keys()),
+            "delegation_chain_names": sorted((manifest.get("delegation_chain_hashes") or {}).keys()),
+            "hitl_approval_policy_names": sorted((manifest.get("hitl_approval_policy_hashes") or {}).keys()),
+            "sbom_names": sorted((manifest.get("sbom_hashes") or {}).keys()),
+            "aibom_names": sorted((manifest.get("aibom_hashes") or {}).keys()),
+            "slsa_provenance_present": bool(manifest.get("slsa_provenance_hash")),
+            "slsa_level": manifest.get("slsa_level"),
+        },
         "trace_summaries": safe_trace_summaries(trace_paths),
         "finding_codes": [finding.get("code") for finding in findings],
     }
@@ -2046,7 +2296,7 @@ def render_customer_verification_page(
 </head>
 <body>
   <h1>Agent Capsule Verification</h1>
-  <p class="status">Demo status: {status}</p>
+  <p class="status">Verification status: {status}</p>
   <h2>Capsule Identity</h2>
   <table>
     <tr><th>Customer</th><td>{customer}</td></tr>
@@ -2126,7 +2376,7 @@ def html_table(rows: List[Dict[str, Any]], columns: List[str]) -> str:
     return "<table><tr>%s</tr>%s</table>" % (header, "".join(body_rows))
 
 
-def demo_finding(
+def proof_finding(
     code: str,
     message: str,
     path: Optional[Path],
@@ -2395,6 +2645,7 @@ def output(args: argparse.Namespace, result: Dict[str, Any], text_lines: List[st
     else:
         for line in text_lines:
             print(line)
+    sys.stdout.flush()
 
 
 def print_json(value: Dict[str, Any]) -> None:

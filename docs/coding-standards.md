@@ -11,7 +11,7 @@
 
 ## Python
 
-- Use Python 3.10+.
+- Use Python 3.10+ for package APIs and the source-checkout local review path.
 - Use type hints for public APIs.
 - Use dataclasses or Pydantic models for structured trace and policy data.
 - Use Ruff for format and lint.
@@ -23,9 +23,7 @@
 - Use strict TypeScript.
 - Keep generated shadcn/ui components in `components/ui`.
 - Keep product-specific components outside `components/ui`.
-- Avoid bold font utilities in the product website.
-- Do not use emojis or icons in the product website visible UI.
-- Use Playwright to verify key console and website views.
+- Use Playwright to verify key console views.
 
 ## Java
 
@@ -53,4 +51,3 @@
 - Every codebase must include a README before implementation begins.
 - README files must document setup, run, test, and build commands as soon as they exist.
 - Security-sensitive behavior must be documented near the code that implements it.
-

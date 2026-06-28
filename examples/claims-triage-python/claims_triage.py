@@ -45,21 +45,21 @@ class Scenario:
 
 def _sensitive_claim() -> Claim:
     return Claim(
-        policy_number="POL-2026-001",
+        policy_number="SYN-POLICY-001",
         claimant_name="Redacted Name",
-        email="claimant@example.com",
+        email="synthetic-contact-token",
         incident_description="Rear-end collision at low speed",
-        medical_information="Neck pain reported after accident",
+        medical_information="synthetic medical context marker",
     )
 
 
 def _approval_claim() -> Claim:
     return Claim(
-        policy_number="POL-2026-002",
+        policy_number="SYN-POLICY-002",
         claimant_name="Redacted Name",
-        email="claimant@example.com",
+        email="synthetic-contact-token",
         incident_description="Claimant reported medical follow-up after collision",
-        medical_information="Neck pain reported after accident",
+        medical_information="synthetic medical context marker",
     )
 
 
@@ -132,7 +132,7 @@ SCENARIOS: Dict[str, Scenario] = {
 def build_agent(
     trace_dir: str,
     policy_path: str = None,
-    agent_version: str = "showcase.1",
+    agent_version: str = "0.1.0",
     model_destination_id: str = "model_provider",
     model_destination_domain: str = "api.model.example",
     crm_destination_id: str = "crm",
@@ -140,7 +140,7 @@ def build_agent(
 ):
     resolved_policy = policy_path if policy_path is not None else os.environ.get(
         "AGENT_CAPSULE_POLICY",
-        "agent-capsule.policy.json",
+        "agent-capsule.policy.yaml",
     )
     capsule = Capsule.init(
         mode="observe",
@@ -211,7 +211,7 @@ def run_claims_triage(
     scenario_id: str = "sensitive-crm-egress",
     policy_path: str = None,
     run_id: str = None,
-    agent_version: str = "showcase.1",
+    agent_version: str = "0.1.0",
     model_destination_id: str = "model_provider",
     model_destination_domain: str = "api.model.example",
     crm_destination_id: str = "crm",

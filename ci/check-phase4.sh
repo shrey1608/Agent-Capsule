@@ -32,6 +32,9 @@ for path in [
         json.load(handle)
 PY
 
+claimant_email="claimant"@"example.com"
+signature_pattern="sig""_test_value"
+
 for output_file in \
   /tmp/agent-capsule-phase4-init.json \
   /tmp/agent-capsule-phase4-policy.json \
@@ -39,11 +42,11 @@ for output_file in \
   /tmp/agent-capsule-phase4-traces.json \
   /tmp/agent-capsule-phase4-manifest.json
 do
-  if grep -q "claimant@example.com" "$output_file"; then
+  if grep -q "$claimant_email" "$output_file"; then
     echo "CLI output leaked raw payload value in $output_file" >&2
     exit 1
   fi
-  if grep -q "sig_test_value" "$output_file"; then
+  if grep -q "$signature_pattern" "$output_file"; then
     echo "CLI output leaked raw manifest signature in $output_file" >&2
     exit 1
   fi

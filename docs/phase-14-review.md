@@ -1,11 +1,11 @@
-# Phase 14 Review: Confidential Demo
+# Phase 14 Review: Customer Verification Bundle
 
 ## Scope Reviewed
 
-- Added `capsule demo create --customer <id> --mode confidential`.
+- Added `capsule proof create --customer <id> --mode confidential`.
 - Required signed manifests and supported release runtimes.
 - Required policy hash/version match between manifest and selected policy.
-- Blocked demos when supplied traces contain undeclared destinations or undeclared high-risk egress.
+- Blocked verification bundle creation when supplied traces contain undeclared destinations or undeclared high-risk egress.
 - Added local confidential-like environment startup metadata.
 - Captured attestation results.
 - Released only required secret names after verification.
@@ -57,4 +57,4 @@ Run:
 bash ci/check-phase14.sh
 ```
 
-This runs previous phase checks, CLI tests, successful demo creation, failed attestation, missing secrets, policy failure, and artifact leakage checks.
+This runs previous phase checks, CLI tests, successful verification bundle creation, failed attestation, missing secrets, policy failure, and artifact leakage checks.

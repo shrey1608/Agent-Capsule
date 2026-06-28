@@ -1,6 +1,6 @@
 # Research-Backed Product Positioning
 
-This note summarizes the product direction behind the current Traceryx demo console.
+This note summarizes the product direction behind the current Agent Capsule SDK, local bridge, and console.
 
 ## Market Pattern
 
@@ -17,7 +17,7 @@ The category is real, but most products compete on better traces, evals, dashboa
 
 The research direction supports runtime trace capture rather than static review alone. AgentTrace argues that high-stakes agent adoption is limited by security and auditability gaps, and proposes structured runtime telemetry across operational, cognitive, and contextual surfaces: https://arxiv.org/abs/2602.10133
 
-The practical takeaway for Traceryx:
+The practical takeaway for Agent Capsule:
 
 - Capture what the agent did at runtime.
 - Preserve workflow structure and policy decisions.
@@ -40,7 +40,7 @@ The practical takeaway:
 
 ## Product Wedge
 
-Traceryx should not try to be a general observability dashboard first. The sharper wedge is:
+Agent Capsule should not try to be a general observability dashboard first. The sharper wedge is:
 
 > Privacy evidence for AI agents: encrypted traces, data-flow visibility, policy review, and share-safe proof for enterprise customers.
 
@@ -51,39 +51,39 @@ This creates a clearer buyer story than "another agent tracing tool":
 - Founders selling agents to enterprises get evidence for procurement and proof-of-concept reviews.
 - CI gets a release gate when high-risk egress remains undeclared.
 
-## Demo Requirements
+## Client Testing Requirements
 
-The console demo should prove six things in under three minutes:
+The console should prove six things in the first client testing session:
 
-1. A company is testing one real Python claims-triage agent before it ships to enterprise customers.
-2. The user can see a persistent workspace release verdict, inspect the source file and SDK hooks, choose a scenario, and run one scenario or the full scenario suite, not only inspect static fixture data.
+1. A company is testing one real local agent command before it ships to enterprise customers.
+2. The user can see a persistent workspace release verdict, inspect the source file or executable entrypoint, and review the exact run captured from their local trace store, not static fixture data.
 3. The test creates encrypted trace payloads locally.
 4. The browser receives safe metadata only: workflow timeline, hashes, data classes, destinations, span counts, token counts, redaction markers, and policy decisions.
-5. The reviewer can choose a policy control: allow, allow selected fields, redact, require human approval, or block.
-6. The final release gate, evidence package, readiness scorecard, and customer verification report are shareable with a teammate, security reviewer, or customer without plaintext prompts, documents, model outputs, tool payloads, secrets, or user identifiers.
+5. The reviewer can choose a policy control: allow, allow reviewed classes, redact, require human approval, or block.
+6. The final review gate, evidence package, readiness scorecard, and customer report are shareable with a teammate, security reviewer, or customer without plaintext prompts, documents, model outputs, tool payloads, secrets, or user identifiers.
 
-## Demo Talk Track
+## Client Review Talk Track
 
 Use this sequence:
 
-1. "This is a real claims-triage agent, not a mock dashboard. The console shows the source file, entrypoint, and SDK hooks before I run it."
+1. "This is the agent command we are actually testing. The console shows the source file or executable entrypoint and SDK evidence captured from the local run."
 2. "The first thing I see is the release verdict: can this agent ship, is it blocked, or does it need proof?"
-3. "I can choose a scenario and run one privacy test or the full scenario suite from the console."
+3. "The normal path is not a canned scenario. It loads the run this command just recorded into an isolated review session."
 4. "The local bridge captures encrypted payloads, but the UI only sees safe metadata."
 5. "Now I can see the safe timeline, where data went, which classes moved, and what policy decided."
-6. "I can choose the control: allow selected fields, redact, require approval, or block."
+6. "I can choose the control: allow reviewed classes, redact, require approval, or block."
 7. "Finally, I can export a safe trace, verify the saved package hash, and get a release gate plus customer report for enterprise review."
 
 ## Product Principles
 
 - Show fewer screens with stronger evidence.
-- Lead with one real executable agent. Use the broader company workspace as context, not as the main demo proof.
+- Lead with one real executable agent. Use the broader company workspace as context, not as the main proof.
 - Use plain language: "where data went" instead of "privacy map"; "safe evidence" instead of "compliance artifact."
 - Keep raw payload reveal outside the primary path.
 - Make run IDs, trace IDs, span counts, finding counts, and destination status visible because they feel concrete.
 - Treat CI gates and version-controlled policy as part of the product, not as afterthoughts.
 - Make the product answer "can this agent ship?" with a release gate that shows blocking findings, missing proof, and the next control to apply.
-- Make the console useful in fixture mode, but clearly distinguish fixture mode from a bridge-connected live run.
+- Keep bundled source-checkout validation visibly separate from the signed real-agent review path.
 
 ## Near-Term Product Bets
 

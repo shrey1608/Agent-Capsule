@@ -32,7 +32,6 @@ required_paths=(
   "trace-store/README.md"
   "local-api/README.md"
   "agent-capsule-console/README.md"
-  "agent-capsule-website/README.md"
   "examples/README.md"
   "examples/claims-triage-python/README.md"
 )
@@ -41,7 +40,7 @@ missing=0
 
 for path in "${required_paths[@]}"; do
   if [[ ! -e "$path" ]]; then
-    echo "Missing required Phase 0 path: $path"
+    echo "Missing required repository path: $path"
     missing=1
   fi
 done
@@ -50,5 +49,4 @@ if [[ "$missing" -ne 0 ]]; then
   exit 1
 fi
 
-echo "Phase 0 foundation check passed."
-
+echo "Repository foundation check passed."

@@ -49,7 +49,7 @@
         "staging",
         "production",
         "customer_cloud",
-        "hosted_confidential_demo"
+        "hosted_confidential_evaluation"
       ]
     },
     "risk": {

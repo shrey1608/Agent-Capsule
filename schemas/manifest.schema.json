@@ -16,6 +16,16 @@
     "prompt_template_hashes",
     "tool_definitions",
     "model_configuration",
+    "retrieval_corpus_hashes",
+    "memory_baseline_hashes",
+    "delegation_chain_hashes",
+    "hitl_approval_policy_hashes",
+    "sbom_hashes",
+    "aibom_hashes",
+    "cbom_hashes",
+    "slsa_provenance_hash",
+    "slsa_level",
+    "transparency_log_anchors",
     "policy_hash",
     "policy_version",
     "network_destinations",
@@ -114,6 +124,87 @@
           "type": "string",
           "pattern": "^sha256:[a-f0-9]{64}$"
         }
+      }
+    },
+    "retrieval_corpus_hashes": {
+      "type": "object",
+      "description": "Hash-only inventory of retrieval/RAG corpora available to the agent. Values must never contain corpus text.",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^sha256:[a-f0-9]{64}$"
+      }
+    },
+    "memory_baseline_hashes": {
+      "type": "object",
+      "description": "Hash-only inventory of approved memory baselines or state snapshots. Values must never contain memory contents.",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^sha256:[a-f0-9]{64}$"
+      }
+    },
+    "delegation_chain_hashes": {
+      "type": "object",
+      "description": "Hash-only inventory of signed A2A delegation chain artifacts when the agent delegates to other agents.",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^sha256:[a-f0-9]{64}$"
+      }
+    },
+    "hitl_approval_policy_hashes": {
+      "type": "object",
+      "description": "Hash-only inventory of human-in-the-loop approval policies or runbooks.",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^sha256:[a-f0-9]{64}$"
+      }
+    },
+    "sbom_hashes": {
+      "type": "object",
+      "description": "Hash-only inventory of software bill of materials artifacts. Values must never contain package lists or source content.",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^sha256:[a-f0-9]{64}$"
+      }
+    },
+    "aibom_hashes": {
+      "type": "object",
+      "description": "Hash-only inventory of AI bill of materials artifacts such as model, prompt, retrieval, and tool inventories. Values must never contain raw prompt, corpus, payload, or secret content.",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^sha256:[a-f0-9]{64}$"
+      }
+    },
+    "cbom_hashes": {
+      "type": "object",
+      "description": "Hash-only inventory of cryptographic bill of materials artifacts such as algorithm, key-management, and certificate inventories. Values must never contain private keys, secrets, or raw certificate bundles.",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^sha256:[a-f0-9]{64}$"
+      }
+    },
+    "slsa_provenance_hash": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Hash of a SLSA provenance artifact when one is supplied. This is a binding to evidence, not an external attestation claim by itself.",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "slsa_level": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 4,
+      "description": "Operator-declared SLSA level for the supplied provenance evidence. External attestation must be claimed separately."
+    },
+    "transparency_log_anchors": {
+      "type": "object",
+      "description": "Hash-only transparency or SCITT-style log anchoring metadata. Values bind local receipts or inclusion proofs by digest and do not claim external anchoring by themselves.",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^sha256:[a-f0-9]{64}$"
       }
     },
     "policy_hash": {

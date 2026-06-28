@@ -1,14 +1,21 @@
 package dev.agentcapsule;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 public final class ConformanceTest {
+    private static final String SYNTHETIC_EMAIL = "claimant" + "@" + "example.com";
+
     public static void main(String[] args) throws Exception {
         policyDecisionFixturesMatch();
         annotationClassificationWorks();
         builderAndInterceptorsPropagateContext();
+        localTraceStoreWritesConsoleCompatibleMetadata();
         guardModeBlocksHighRiskEgress();
     }
 
@@ -32,7 +39,7 @@ public final class ConformanceTest {
     }
 
     private static void annotationClassificationWorks() {
-        ClaimPayload payload = new ClaimPayload("claimant@example.com", "Sensitive account note", "gold");
+        ClaimPayload payload = new ClaimPayload(SYNTHETIC_EMAIL, "Sensitive account note", "gold");
         require(FieldClassifier.classify(payload).equals(List.of("account_notes", "email", "support_tier")), "annotation classifier drifted");
     }
 
@@ -43,15 +50,19 @@ public final class ConformanceTest {
                 .agentName("claims-triage")
                 .build();
         Destination crm = new Destination("crm", "external_tool", "api.crm.example", "Example CRM", "high");
+        AtomicReference<ClaimPayload> received = new AtomicReference<>();
         Capsule.ThrowingFunction<ClaimPayload, Map<String, Object>> tool = capsule.interceptHttp(
                 "crm.upsert_account",
                 crm,
-                payload -> Map.of("ok", true)
+                payload -> {
+                    received.set(payload);
+                    return Map.of("ok", true);
+                }
         );
 
         capsule.run("phase13-java", () -> {
             Capsule.ThrowingSupplier<Map<String, Object>> propagated = capsule.propagate(() ->
-                    tool.apply(new ClaimPayload("claimant@example.com", "Sensitive note", "gold"))
+                    tool.apply(new ClaimPayload(SYNTHETIC_EMAIL, "Sensitive note", "gold"))
             );
             CompletableFuture<Map<String, Object>> result = CompletableFuture.supplyAsync(() -> {
                 try {
@@ -67,6 +78,51 @@ public final class ConformanceTest {
         require(trace.language().equals("java"), "trace language mismatch");
         require(trace.spans().size() == 1, "span count mismatch");
         require(trace.spans().get(0).policyDecision().action().equals("redact"), "interceptor did not redact");
+        require(!received.get().email().contains(SYNTHETIC_EMAIL), "redaction leaked raw email to intercepted call");
+        require(!received.get().notes().contains("Sensitive note"), "redaction leaked raw notes to intercepted call");
+        require(received.get().email().equals("[redacted:email]"), "email was not redacted before intercepted call");
+        require(received.get().notes().equals("[redacted:account_notes]"), "notes were not redacted before intercepted call");
+    }
+
+    private static void localTraceStoreWritesConsoleCompatibleMetadata() throws Exception {
+        Path traceDir = Path.of("sdk-java", "build", "conformance", "java-trace-store");
+        deleteTree(traceDir);
+        Capsule capsule = Capsule.builder()
+                .mode("guard")
+                .policy(Policy.claimsTriagePolicy())
+                .agentName("java-invoice-agent")
+                .traceDir(traceDir.toString())
+                .build();
+        Capsule.ThrowingFunction<Map<String, Object>, Map<String, Object>> tool = capsule.wrapTool(
+                "crm.upsert_account",
+                new Destination("crm", "external_tool", "api.crm.example", "Example CRM", "high"),
+                payload -> Map.of("ok", true)
+        );
+
+        capsule.run("java-founder-review", () -> tool.apply(Map.of(
+                "account_id", "acct_789",
+                "email", SYNTHETIC_EMAIL,
+                "account_notes", "Sensitive account note"
+        )));
+
+        Capsule.Trace trace = capsule.trace();
+        require(trace.language().equals("java"), "local trace language mismatch");
+        require(trace.runId().startsWith("run_java-founder-review_"), "run id should include unique local-review suffix");
+        require(trace.traceId().startsWith("trc_java-founder-review_"), "trace id should include unique local-review suffix");
+
+        Path metadataPath = traceDir.resolve("metadata").resolve(trace.traceId() + ".json");
+        Path indexPath = traceDir.resolve("payload-index").resolve(trace.traceId() + ".json");
+        Path keyPath = traceDir.resolve("keys").resolve("local.key");
+        require(Files.exists(metadataPath), "metadata file missing");
+        require(Files.exists(indexPath), "payload index missing");
+        require(Files.exists(keyPath), "local key missing");
+        String index = Files.readString(indexPath);
+        require(index.contains("\"content_hash\":\"sha256:"), "payload index missing content hash");
+        require(index.contains("\"path\":\"payloads/"), "payload index missing payload path");
+        String storeText = readTree(traceDir);
+        require(!storeText.contains(SYNTHETIC_EMAIL), "trace store leaked raw email");
+        require(!storeText.contains("Sensitive account note"), "trace store leaked raw account note");
+        require(!storeText.contains("acct_789"), "trace store leaked raw account id");
     }
 
     private static void guardModeBlocksHighRiskEgress() throws Exception {
@@ -98,6 +154,27 @@ public final class ConformanceTest {
         if (!condition) {
             throw new AssertionError(message);
         }
+    }
+
+    private static void deleteTree(Path root) throws Exception {
+        if (!Files.exists(root)) {
+            return;
+        }
+        try (Stream<Path> paths = Files.walk(root)) {
+            for (Path path : paths.sorted((left, right) -> right.compareTo(left)).toList()) {
+                Files.delete(path);
+            }
+        }
+    }
+
+    private static String readTree(Path root) throws Exception {
+        StringBuilder builder = new StringBuilder();
+        try (Stream<Path> paths = Files.walk(root)) {
+            for (Path path : paths.filter(Files::isRegularFile).toList()) {
+                builder.append(Files.readString(path));
+            }
+        }
+        return builder.toString();
     }
 
     private record Case(

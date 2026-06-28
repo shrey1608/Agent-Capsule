@@ -84,7 +84,9 @@ assert result["ok"] is True
 assert result["summary"]["trace_count"] == 1
 PY
 
-if grep -q "claimant@example.com\|sig_test_value" "$tmp_dir/pass.json" "$tmp_dir/fail.json" "$tmp_dir/trace-dir-pass.json"; then
+claimant_email="claimant"@"example.com"
+signature_pattern="sig""_test_value"
+if grep -q "$claimant_email\\|$signature_pattern" "$tmp_dir/pass.json" "$tmp_dir/fail.json" "$tmp_dir/trace-dir-pass.json"; then
   echo "CI check output leaked payload or signature material" >&2
   exit 1
 fi

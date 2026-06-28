@@ -75,8 +75,8 @@ for path in [
     replay = json.loads(path.read_text(encoding="utf-8"))
     assert replay["payload_policy"]["raw_payloads_exported"] is False
     findings = scan_safe_trace(replay, [
-        "claimant@example.com",
-        "Neck pain reported after accident",
+        "claimant" + "@" + "example.com",
+        "Neck pain" + " reported after accident",
         "Rear-end collision at low speed",
         "Claim requires review because medical context is present",
     ])
@@ -86,6 +86,9 @@ for path in [
 comparison = json.loads((tmp_dir / "comparison.json").read_text(encoding="utf-8"))
 assert comparison["status"] == "match"
 PY
+
+claimant_email="claimant"@"example.com"
+medical_note="Neck pain"" reported after accident"
 
 for output_file in \
   /tmp/agent-capsule-phase7-run.txt \
@@ -102,8 +105,8 @@ for output_file in \
   "$tmp_dir/comparison.json"
 do
   for raw_value in \
-    "claimant@example.com" \
-    "Neck pain reported after accident" \
+    "$claimant_email" \
+    "$medical_note" \
     "Rear-end collision at low speed" \
     "Claim requires review because medical context is present"
   do

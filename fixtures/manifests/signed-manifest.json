@@ -24,6 +24,30 @@
     "model": "example-large",
     "configuration_hash": "sha256:8888888888888888888888888888888888888888888888888888888888888888"
   },
+  "retrieval_corpus_hashes": {
+    "claims_knowledge_base": "sha256:abababababababababababababababababababababababababababababababab"
+  },
+  "memory_baseline_hashes": {
+    "default_memory_policy": "sha256:bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc"
+  },
+  "delegation_chain_hashes": {},
+  "hitl_approval_policy_hashes": {
+    "medical_context_review": "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+  },
+  "sbom_hashes": {
+    "runtime": "sha256:dededededededededededededededededededededededededededededededede"
+  },
+  "aibom_hashes": {
+    "model_inventory": "sha256:efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+  },
+  "cbom_hashes": {
+    "crypto_inventory": "sha256:1212121212121212121212121212121212121212121212121212121212121212"
+  },
+  "slsa_provenance_hash": "sha256:fafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafa",
+  "slsa_level": 1,
+  "transparency_log_anchors": {
+    "scitt_inclusion": "sha256:3434343434343434343434343434343434343434343434343434343434343434"
+  },
   "policy_hash": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
   "policy_version": 1,
   "network_destinations": [
@@ -57,6 +81,6 @@
   "signature": {
     "algorithm": "ed25519",
     "key_id": "dev-key-001",
-    "value": "sig_test_value"
+    "value": "fixture_signature_value"
   }
 }

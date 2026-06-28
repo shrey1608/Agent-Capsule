@@ -8,7 +8,7 @@ const Tabs = TabsPrimitive.Root;
 function TabsList({ className, ...props }: TabsPrimitive.TabsListProps) {
   return (
     <TabsPrimitive.List
-      className={cn("inline-flex h-9 items-center rounded-lg bg-card p-1 ring-1 ring-foreground/10", className)}
+      className={cn("inline-flex w-fit items-center justify-center rounded-lg bg-muted p-[3px] text-muted-foreground", className)}
       {...props}
     />
   );
@@ -18,7 +18,7 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.TabsTriggerProps) {
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        "inline-flex h-7 items-center justify-center rounded-md px-3 text-sm font-normal text-muted-foreground transition-colors data-[state=active]:bg-muted data-[state=active]:text-foreground",
+        "relative inline-flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium text-foreground/60 transition-all hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=active]:bg-background data-[state=active]:text-foreground",
         className
       )}
       {...props}

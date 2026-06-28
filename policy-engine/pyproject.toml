@@ -1,8 +1,14 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "agent-capsule-policy-engine"
 version = "0.1.0"
 description = "Deterministic Agent Capsule policy evaluation and privacy-map generation."
 requires-python = ">=3.10"
+readme = "README.md"
+license = { text = "MIT" }
 dependencies = []
 
 [tool.setuptools]

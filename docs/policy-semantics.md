@@ -34,7 +34,7 @@ The first matching rule wins.
 Supported actions:
 
 - `allow`: payload may proceed unchanged.
-- `allow_fields`: only selected fields may proceed.
+- `allow_fields`: only reviewed observed fields or data classes may proceed.
 - `redact`: configured fields or data classes must be redacted before egress.
 - `require_approval`: execution must pause for a human approval decision.
 - `block`: call must not execute.

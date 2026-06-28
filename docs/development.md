@@ -28,7 +28,6 @@ bash ci/check-phase11.sh
 bash ci/check-phase12.sh
 bash ci/check-phase13.sh
 bash ci/check-phase14.sh
-bash ci/check-phase15.sh
 ```
 
 ## Development Sequence
@@ -49,7 +48,6 @@ bash ci/check-phase15.sh
 - `trace-store/`: encrypted local trace storage.
 - `local-api/`: localhost-only API bridge for the console.
 - `agent-capsule-console/`: developer console for encrypted traces and data-flow visibility.
-- `agent-capsule-website/`: separate product website.
 - `schemas/`: shared schemas.
 - `fixtures/`: shared conformance fixtures.
 
@@ -61,4 +59,4 @@ Run:
 bash ci/check-foundation.sh
 ```
 
-This check validates the initial repository structure and documentation. Phase 1 adds schema, fixture, policy conformance, and safe trace scanner checks. Phase 2 adds Python SDK observe-mode tests and sample trace validation. Phase 3 adds encrypted trace-store tests. Phase 4 adds CLI tests and integration checks. Phase 5 adds policy-engine, privacy-map, and high-risk egress gate checks. Phase 6 adds safe trace export and plaintext scanner checks. Phase 7 adds replay and replay-comparison checks. Phase 8 adds console build and browser checks. Phase 9 adds localhost API bridge checks. Phase 10 adds Guard Mode enforcement checks. Phase 11 adds capsule build and signed manifest checks. Phase 12 adds pull request CI/CD privacy and release evidence checks. Phase 13 adds TypeScript, Java, Go, and Rust SDK beta checks. Phase 14 adds confidential demo startup, attestation, secret release, customer verification, safe telemetry, and support bundle checks. Phase 15 adds product website build, browser, copy, and visual-rule checks. Later phases will harden enterprise deployment workflows.
+This check validates the initial repository structure and documentation. The broader check suite covers schemas, policy conformance, safe trace scanning, Python observe mode, encrypted trace storage, CLI integration, privacy maps, replay, console build and browser flows, the localhost API bridge, Guard Mode, signed manifests, CI privacy gates, multi-language SDK conformance, and release verification bundles.

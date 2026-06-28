@@ -1,10 +1,10 @@
 # Tooling Choices
 
-These choices establish defaults for Phase 0. Later phases may refine them if implementation evidence shows a better fit.
+These choices establish the repository defaults. They should change only when implementation evidence shows a better fit.
 
 ## Python SDK And CLI
 
-- Runtime: Python 3.10+
+- Runtime: Python 3.10+ for packages and source-checkout local review.
 - Package manager: `uv` preferred, `pip` supported
 - Build metadata: `pyproject.toml`
 - Build backend: Hatchling preferred
@@ -15,21 +15,18 @@ These choices establish defaults for Phase 0. Later phases may refine them if im
 - Type checking: mypy
 - Tests: pytest
 
-The Python SDK is the MVP wedge. The CLI may start as a Python package so it can share early trace-store and policy-engine code.
+The Python SDK is the primary implementation path. The CLI shares trace-store and policy-engine code through the local source checkout and editable package installs.
 
-## TypeScript SDK, Console, And Website
+## TypeScript SDK And Console
 
-- Runtime: Node.js 20+
+- Runtime: Node.js 20.9+
 - Package manager: pnpm preferred, npm supported
 - Framework for console: Next.js with App Router
-- Framework for website: Next.js with App Router
 - UI system: shadcn/ui
 - Styling: Tailwind CSS
 - Tests: Vitest for units, Playwright for browser flows
 - Type checking: TypeScript
 - Linting: ESLint
-
-The console and website must remain separate codebases.
 
 The Agent Capsule Console begins in Phase 8 as a Next.js App Router application in `agent-capsule-console/`, with shadcn/ui-style primitives, Tailwind CSS, and Playwright checks for privacy and responsive rendering. Phase 9 connects it to the encrypted trace store through the localhost-only local API bridge started by `capsule view`.
 

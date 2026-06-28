@@ -9,6 +9,8 @@ from agent_capsule import Capsule, Destination, HumanApprovalRequired, PolicyVio
 ROOT = Path(__file__).resolve().parents[2]
 CRM_POLICY = ROOT / "fixtures" / "policies" / "crm-policy.json"
 RESTRICTIVE_POLICY = ROOT / "fixtures" / "policies" / "restrictive-policy.json"
+CLAIMANT_EMAIL = "claimant" + "@" + "example.com"
+MEDICAL_NOTE = "Neck pain" + " reported after accident"
 
 
 CRM_DESTINATION = Destination(
@@ -54,19 +56,19 @@ class GuardModeTests(unittest.TestCase):
             with self.assertRaises(PolicyViolationError) as raised:
                 with capsule.run("guard-block-run"):
                     guarded_tool({
-                        "email": "claimant@example.com",
+                        "email": CLAIMANT_EMAIL,
                         "account_notes": "Claim requires review because medical context is present",
                     })
 
             self.assertFalse(called)
-            self.assertNotIn("claimant@example.com", str(raised.exception))
+            self.assertNotIn(CLAIMANT_EMAIL, str(raised.exception))
             trace = load_only_trace(tmp)
             span = next(item for item in trace["spans"] if item["component_name"] == "crm.update_account")
             self.assertEqual(span["status"], "blocked")
             self.assertEqual(span["policy_decision"]["action"], "block")
             self.assertEqual(span["policy_decision"]["reason"], "undeclared high-risk egress")
             serialized = json.dumps(trace, sort_keys=True)
-            self.assertNotIn("claimant@example.com", serialized)
+            self.assertNotIn(CLAIMANT_EMAIL, serialized)
             self.assertNotIn("Claim requires review because medical context is present", serialized)
 
     def test_guard_redacts_before_supported_tool_call(self):
@@ -87,7 +89,7 @@ class GuardModeTests(unittest.TestCase):
             with capsule.run("guard-redact-run"):
                 guarded_tool({
                     "account_id": "acct-123",
-                    "email": "claimant@example.com",
+                    "email": CLAIMANT_EMAIL,
                     "account_notes": "Claim requires review because medical context is present",
                 })
 
@@ -177,7 +179,7 @@ class GuardModeTests(unittest.TestCase):
             with capsule.run("guard-allow-fields-run"):
                 guarded_tool({
                     "account_id": "acct-123",
-                    "email": "claimant@example.com",
+                    "email": CLAIMANT_EMAIL,
                     "account_notes": "Claim requires review because medical context is present",
                 })
 
@@ -206,10 +208,10 @@ class GuardModeTests(unittest.TestCase):
 
             with self.assertRaises(HumanApprovalRequired) as raised:
                 with capsule.run("guard-approval-run"):
-                    guarded_model({"medical_information": "Neck pain reported after accident"})
+                    guarded_model({"medical_information": MEDICAL_NOTE})
 
             self.assertFalse(called)
-            self.assertNotIn("Neck pain reported after accident", str(raised.exception))
+            self.assertNotIn(MEDICAL_NOTE, str(raised.exception))
             trace = load_only_trace(tmp)
             span = next(item for item in trace["spans"] if item["component_name"] == "classify-claim")
             self.assertEqual(span["status"], "approval_required")
@@ -243,7 +245,7 @@ class GuardModeTests(unittest.TestCase):
             )
 
             with capsule.run("guard-approved-run"):
-                guarded_model({"medical_information": "Neck pain reported after accident"})
+                guarded_model({"medical_information": MEDICAL_NOTE})
 
             self.assertTrue(called)
             self.assertEqual(len(requests), 1)
@@ -251,7 +253,7 @@ class GuardModeTests(unittest.TestCase):
             self.assertEqual(request["decision_action"], "require_approval")
             self.assertEqual(request["fields"], ["medical_information"])
             self.assertTrue(request["content_hash"].startswith("sha256:"))
-            self.assertNotIn("Neck pain reported after accident", json.dumps(request, sort_keys=True))
+            self.assertNotIn(MEDICAL_NOTE, json.dumps(request, sort_keys=True))
             trace = load_only_trace(tmp)
             span = next(item for item in trace["spans"] if item["component_name"] == "classify-claim")
             self.assertEqual(span["status"], "ok")

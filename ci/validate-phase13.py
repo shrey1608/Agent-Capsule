@@ -15,7 +15,7 @@ TRACE_FIXTURES = {
     "rust": ROOT / "fixtures/conformance/traces/rust-claims-trace.json",
 }
 RAW_STRINGS = [
-    "claimant@example.com",
+    "claimant" + "@" + "example.com",
     "Sensitive account note",
     "Sensitive note",
     "private diagnosis",

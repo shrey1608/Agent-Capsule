@@ -1,0 +1,64 @@
+name: Founder Or Customer Evaluation Blocker
+description: Report something that blocked a real-agent evaluation.
+title: "[Evaluation blocker]: "
+labels: ["evaluation", "blocker"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this for real-agent founder/customer evaluations only. Do not use bundled example output as evidence.
+  - type: input
+    id: company_role
+    attributes:
+      label: Evaluator Role
+      placeholder: founder, CTO, security engineer, platform engineer
+  - type: input
+    id: runtime
+    attributes:
+      label: Agent Runtime Tested
+      placeholder: Python, TypeScript, Go, Rust, Java, other
+  - type: textarea
+    id: command_shape
+    attributes:
+      label: Command Shape
+      description: Paste the command shape after `--`, with secrets and private paths removed.
+      placeholder: python3 billing_agent.py
+    validations:
+      required: true
+  - type: dropdown
+    id: first_screen
+    attributes:
+      label: Did The First Screen Show Your Real Agent?
+      options:
+        - "yes"
+        - "no"
+    validations:
+      required: true
+  - type: dropdown
+    id: demo_feel
+    attributes:
+      label: Did Anything Feel Like A Demo, Mock, Or Sample?
+      options:
+        - "no"
+        - "yes"
+    validations:
+      required: true
+  - type: textarea
+    id: blocker
+    attributes:
+      label: Blocker
+      description: What stopped the evaluation?
+    validations:
+      required: true
+  - type: textarea
+    id: safe_artifacts
+    attributes:
+      label: Safe Artifacts
+      description: Evidence/customer report paths and SHA-256 hashes if generated. Do not include payload sidecars or JWTs.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy Check
+      options:
+        - label: I removed private review links, JWTs, secrets, raw payloads, encrypted sidecars, and private customer data.
+          required: true

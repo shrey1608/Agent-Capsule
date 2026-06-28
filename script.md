@@ -1,64 +1,42 @@
-# YC Video Script
+# Founder Video Script
 
 ## 45-Second Script
 
 ### Tanay
 
-Hi, we are building Traceryx.
+Hi, we are building Agent Capsule.
 
-AI agents now handle sensitive work. When they fail, teams debug with logs that can expose prompts, documents, secrets, and customer data.
+AI agents now handle sensitive work. When they fail, teams often debug with logs that can expose prompts, documents, secrets, tool payloads, and customer data.
 
 ### Shrey
 
-Traceryx gives developers private debugging. Our SDK creates encrypted traces, shows where data goes, checks policy, and creates safe traces.
+Agent Capsule gives teams private evidence for agent behavior. Developers add the SDK, run their agent locally, and get encrypted traces, data-flow review, policy findings, and share-safe evidence.
 
-I am Shrey. I worked with healthcare agents, where privacy matters.
+I am Shrey. I worked with healthcare agents, where privacy and reliability matter.
 
 ### Rahul
 
-I am Rahul. I worked at Dell on data storage and confidential computing.
+I am Rahul. I worked at Dell on data storage and confidential-computing systems.
 
-I focus on encrypted traces and safe deployment.
+I focus on encrypted traces, local-first review, and evidence that can be shared without private payloads.
 
 ### Tanay
 
-I am Tanay, a CMU student. At CMU, I am close to AI builders, student founders, and early startup teams, so I can reach the first users fast.
-
-We start with AI startups selling to enterprises. Traceryx becomes their privacy evidence layer.
+We are starting with AI startups selling agents to enterprises. Agent Capsule helps them prove where data went before clients approve private evaluation.
 
 ## Single-Speaker Backup
 
-Hi, we are building Traceryx.
+Hi, we are building Agent Capsule.
 
-AI agents are starting to handle sensitive work: healthcare records, insurance claims, legal documents, and customer support. But when these agents fail, teams debug them with logs that can expose prompts, documents, model outputs, tool payloads, secrets, and customer data.
+AI agents are starting to handle sensitive work: healthcare records, insurance claims, legal documents, and customer support. But when these agents fail, teams often debug them with logs that can expose prompts, documents, model outputs, tool payloads, secrets, and customer data.
 
-Traceryx is a private debugging layer for AI agents. Developers add our SDK and get encrypted traces, data-flow visibility, policy checks, and safe traces they can share without exposing private payloads.
+Agent Capsule is an open-source, local-first evidence layer for AI agents. Developers add the SDK and get encrypted traces, data-flow visibility, policy checks, and safe evidence they can share without exposing private payloads.
 
-Shrey has worked with healthcare agents, where privacy and reliability are critical. Rahul worked at Dell on data storage and confidential-computing systems. I am Tanay, a CMU student building developer-first AI infrastructure.
-
-We are starting with AI startups selling agents to enterprises. Our goal is to make Traceryx the privacy evidence layer for every serious AI agent.
-
-## Name Choice
-
-Recommended name: Traceryx
-
-Why it fits:
-
-- It contains "trace," which connects directly to encrypted traces, safe traces, and data-flow evidence.
-- It feels like infrastructure software, not a consumer app.
-- It is short enough for a YC video and easier to remember than a long descriptive name.
-- It avoids the obvious conflict around "Agent Capsule," which already appears in AI-agent contexts.
-
-Initial availability screen:
-
-- `traceryx.com` returned no Verisign RDAP domain record in the local availability check.
-- Web search showed no obvious AI security or developer-tool company using "Traceryx."
-- This is not a legal trademark clearance. Before launch, do a proper USPTO and counsel review.
+We are starting with AI startups selling agents to enterprises. Our goal is to make Agent Capsule the privacy evidence layer for serious AI agent teams.
 
 ## Delivery Notes
 
-- Keep the pace calm. Do not rush.
+- Keep the pace calm.
 - Use short sentences.
-- Smile lightly at the start and end.
 - Say "private payloads" slowly and clearly.
-- If the video feels too long, remove the examples after "sensitive work."
+- Lead with the client testing pain, not internal implementation details.

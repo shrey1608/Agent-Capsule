@@ -89,6 +89,49 @@ class PolicyEngineTests(unittest.TestCase):
             {"allow", "allow_fields", "redact", "require_approval", "block"},
         )
 
+    def test_privacy_map_preserves_destination_declared_observed_classes(self):
+        policy = load_policy_file(RESTRICTIVE_POLICY)
+        trace = {
+            "trace_id": "trc_invoice_specific_classes",
+            "run_id": "run_invoice_specific_classes",
+            "mode": "observe",
+            "spans": [
+                {
+                    "span_id": "spn_model",
+                    "component_type": "model_call",
+                    "component_name": "invoice.classify",
+                    "destination_id": "invoice_llm",
+                    "data_classes": ["model_output"],
+                }
+            ],
+            "destinations": [
+                {
+                    "id": "invoice_llm",
+                    "type": "model_provider",
+                    "domain": "api.model.vendor.local",
+                    "provider": "Local Model Gateway",
+                    "risk": "medium",
+                    "observed_data_classes": ["email", "invoice_amount", "invoice_id"],
+                }
+            ],
+        }
+
+        privacy_map = generate_privacy_map(trace, policy)
+
+        destination = privacy_map["destinations"][0]
+        self.assertEqual(
+            destination["observed_data_classes"],
+            ["email", "invoice_amount", "invoice_id", "model_output"],
+        )
+        suggestion = next(
+            item for item in privacy_map["policy_suggestions"]
+            if item["action"] == "require_approval"
+        )
+        self.assertEqual(
+            suggestion["policy_patch"]["invoice_llm"]["require_approval"],
+            ["email", "invoice_amount", "invoice_id", "model_output"],
+        )
+
     def test_yaml_policy_parser_supports_generated_init_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
             policy_path = Path(tmp) / "agent-capsule.policy.yaml"

@@ -1,28 +1,14 @@
 # Claims Triage Python Example
 
-Purpose: demonstrate the primary Agent Capsule workflow using a Python claims-triage agent.
+This is the primary executable Agent Capsule example. It is the same agent family used by the console's live test path for `claims-triage`.
 
-Showcase status: this is the real executable agent used by the Agent Capsule Console's live test path for `claims-triage`.
+The workflow records:
 
-Planned workflow:
-
-1. Install Python SDK.
-2. Run the sample agent in Observe mode.
-3. Capture a local encrypted trace.
-4. Detect an undeclared destination.
-5. Generate policy suggestions.
-6. Export a safe trace.
-7. Replay a failed run.
-8. Build a signed capsule manifest.
-
-Implemented in Phase 2:
-
-- Observe-mode trace capture
-- Model-call wrapper
-- Tool-call wrapper
-- Dataclass field classification
-- Local trace metadata output
-- Scenario-driven test cases for CRM egress, metadata-only update, and approval-required note
+- Model-call wrapper metadata.
+- Tool-call wrapper metadata.
+- Dataclass field classification.
+- Scenario-driven CRM egress, metadata-only, and approval-required paths.
+- Encrypted payload sidecars and safe trace metadata.
 
 Run from the repository root:
 
@@ -33,6 +19,8 @@ python3 examples/claims-triage-python/claims_triage.py \
   --scenario-id sensitive-crm-egress
 ```
 
+Expected output is a path to a trace metadata JSON file under `/tmp/agent-capsule-claims-trace/metadata/`. The trace contains IDs, timings, payload sizes, data classes, destinations, policy decisions, hashes, and redaction markers. It does not contain raw payload bodies.
+
 Print safe run metadata as JSON:
 
 ```bash
@@ -40,7 +28,7 @@ source ci/python-env.sh
 python3 examples/claims-triage-python/claims_triage.py \
   --trace-dir /tmp/agent-capsule-claims-trace \
   --scenario-id sensitive-crm-egress \
-  --run-id run_showcase_real_agent_001 \
+  --run-id run_claims_triage_real_agent_001 \
   --json
 ```
 
@@ -52,7 +40,7 @@ metadata-only-check
 approval-required
 ```
 
-Run the sample with Guard Mode and a restrictive policy:
+Run with Guard Mode and a restrictive policy:
 
 ```bash
 source ci/python-env.sh
@@ -61,9 +49,9 @@ AGENT_CAPSULE_POLICY=fixtures/policies/restrictive-policy.json \
 python3 examples/claims-triage-python/claims_triage.py --trace-dir /tmp/agent-capsule-guard-trace
 ```
 
-The restrictive Guard Mode command is expected to fail closed before the first blocked egress call, while still writing safe trace metadata. In Observe mode, the command prints the generated trace path. The trace contains metadata, hashes, payload sizes, data classes, destinations, policy warnings, and redaction markers. It does not persist raw payload bodies.
+The restrictive Guard Mode command is expected to fail closed before the blocked egress call, while still writing safe trace metadata.
 
-Build a signed capsule manifest for the sample:
+Build a signed capsule manifest:
 
 ```bash
 source ci/python-env.sh

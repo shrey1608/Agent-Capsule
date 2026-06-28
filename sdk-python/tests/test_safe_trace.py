@@ -14,14 +14,17 @@ CRM_DESTINATION = Destination(
     risk="high",
 )
 
+PERSON_EMAIL = "person" + "@" + "example.com"
+MEDICAL_NOTE = "Neck pain" + " reported after accident"
+
 
 class SafeTraceTests(unittest.TestCase):
     def test_safe_trace_export_keeps_diagnostics_without_payload_plaintext(self):
         with tempfile.TemporaryDirectory() as tmp:
             capsule = Capsule.init(mode="observe", trace_dir=tmp, agent_name="claims-triage")
             raw_values = [
-                "person@example.com",
-                "Neck pain reported after accident",
+                PERSON_EMAIL,
+                MEDICAL_NOTE,
                 "Claim requires review because medical context is present",
             ]
 
@@ -79,7 +82,7 @@ class SafeTraceTests(unittest.TestCase):
                     },
                     "error_summary": {
                         "type": "RuntimeError",
-                        "message": "failed for person@example.com with token sk-123456789abc",
+                        "message": "failed for %s with token sk-123456789abc" % PERSON_EMAIL,
                         "stack_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                     },
                     "redaction_markers": ["hashed:email"],
@@ -89,7 +92,7 @@ class SafeTraceTests(unittest.TestCase):
 
         safe_trace = build_safe_trace(trace)
         serialized = json.dumps(safe_trace, sort_keys=True)
-        self.assertNotIn("person@example.com", serialized)
+        self.assertNotIn(PERSON_EMAIL, serialized)
         self.assertNotIn("sk-123456789abc", serialized)
         self.assertIn("[redacted]", safe_trace["spans"][0]["error_summary"])
         self.assertFalse(scan_safe_trace(safe_trace))

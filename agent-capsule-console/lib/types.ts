@@ -88,13 +88,31 @@ export type ReplayComparison = {
 };
 
 export type ManifestInspection = {
+  configured: boolean;
   manifest_version: number;
+  manifest_hash: string;
+  validation_status: string;
+  validation_errors?: string[];
   agent_name: string;
   agent_version: string;
   language: string;
   runtime_version: string;
   sdk_version: string;
   container_digest: string;
+  dependency_hashes: Record<string, string>;
+  prompt_template_hashes: Record<string, string>;
+  tool_definitions: Array<{ name: string; version: string; schema_hash: string }>;
+  model_configuration: { provider?: string; model?: string; configuration_hash?: string };
+  retrieval_corpus_hashes: Record<string, string>;
+  memory_baseline_hashes: Record<string, string>;
+  delegation_chain_hashes: Record<string, string>;
+  hitl_approval_policy_hashes: Record<string, string>;
+  sbom_hashes: Record<string, string>;
+  aibom_hashes: Record<string, string>;
+  cbom_hashes: Record<string, string>;
+  slsa_provenance_hash: string | null;
+  slsa_level: number | null;
+  transparency_log_anchors: Record<string, string>;
   policy_hash: string;
   policy_version: number;
   network_destinations: Array<{ id: string; type: string; domain: string; risk: string }>;
@@ -114,4 +132,18 @@ export type RunSummary = {
   status: string;
   span_count: number;
   created_at: string;
+  agent_under_test?: {
+    execution_mode?: string;
+    evaluation_path?: string;
+    language?: string;
+    source_file?: string;
+    entrypoint?: string;
+    instrumentation?: string[];
+    scenario_id?: string;
+  };
+  execution_capabilities?: {
+    browser_run_scenarios?: boolean;
+    scenario_suite?: boolean;
+    source?: string;
+  };
 };

@@ -68,6 +68,9 @@ const config: Config = {
         "2xl": "calc(var(--radius) * 1.8)",
         "3xl": "calc(var(--radius) * 2.2)",
         "4xl": "calc(var(--radius) * 2.6)"
+      },
+      ringWidth: {
+        3: "3px"
       }
     }
   },
