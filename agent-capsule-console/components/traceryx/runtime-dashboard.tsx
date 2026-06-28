@@ -1,12 +1,16 @@
 "use client";
 
 import { ArrowDownToLine, ExternalLink, FileCheck2, GitBranch, KeyRound, Link2, ListChecks, LogOut, MessageSquare, Play, ShieldAlert, ShieldCheck } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { LineageFlow } from "@/components/traceryx/lineage-flow";
 import type { BoundaryPolicy, EvidencePacket, ReviewerFeedback, ReviewerShare, RuntimeRun, RuntimeScenario, RuntimeSession } from "@/lib/traceryx/types";
 
 type ReviewerShareSummary = Omit<ReviewerShare, "tokenHash">;
+
+const subscribeHydration = () => () => {};
+const clientHydrated = () => true;
+const serverHydrated = () => false;
 
 export function RuntimeDashboard({
   session,
@@ -27,6 +31,7 @@ export function RuntimeDashboard({
   policy: BoundaryPolicy;
   keyId: string;
 }) {
+  const hydrated = useSyncExternalStore(subscribeHydration, clientHydrated, serverHydrated);
   const [runs, setRuns] = useState(initialRuns);
   const [packets, setPackets] = useState(initialPackets);
   const [selectedRunId, setSelectedRunId] = useState(initialRuns[0]?.id ?? "");
@@ -35,11 +40,13 @@ export function RuntimeDashboard({
   const [savingPolicy, setSavingPolicy] = useState(false);
   const [submittingFeedback, setSubmittingFeedback] = useState(false);
   const [creatingShare, setCreatingShare] = useState(false);
+  const [updatingFeedbackId, setUpdatingFeedbackId] = useState("");
   const [error, setError] = useState("");
   const [policyState, setPolicyState] = useState(policy);
   const [feedback, setFeedback] = useState(initialFeedback);
   const [shares, setShares] = useState<ReviewerShareSummary[]>(initialShares);
   const [shareLinks, setShareLinks] = useState<Record<string, string>>({});
+  const [feedbackResolutions, setFeedbackResolutions] = useState<Record<string, string>>({});
   const [feedbackForm, setFeedbackForm] = useState<{
     role: ReviewerFeedback["role"];
     company: string;
@@ -142,6 +149,23 @@ export function RuntimeDashboard({
     setShareLinks((current) => ({ ...current, [payload.share!.id]: payload.reviewPath! }));
   }
 
+  async function updateFeedbackStatus(feedbackId: string, status: ReviewerFeedback["status"]) {
+    setUpdatingFeedbackId(feedbackId);
+    setError("");
+    const response = await fetch("/api/traceryx/reviewer-feedback", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: feedbackId, status, resolution: feedbackResolutions[feedbackId] })
+    });
+    const payload = (await response.json()) as { feedback?: ReviewerFeedback; error?: string };
+    setUpdatingFeedbackId("");
+    if (!response.ok || !payload.feedback) {
+      setError(payload.error ?? "Feedback update failed.");
+      return;
+    }
+    setFeedback((current) => current.map((item) => (item.id === payload.feedback!.id ? payload.feedback! : item)));
+  }
+
   return (
     <main className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-amber-50 text-slate-950">
       <div className="grid min-h-screen grid-cols-[248px_1fr] max-lg:grid-cols-1">
@@ -154,7 +178,7 @@ export function RuntimeDashboard({
             <a className="flex items-center gap-2 rounded-lg px-3 py-2 hover:bg-emerald-50" href="#reviewers"><MessageSquare size={18} />Reviewers</a>
             <a className="flex items-center gap-2 rounded-lg px-3 py-2 hover:bg-emerald-50" href="/runtime/trust"><KeyRound size={18} />Trust</a>
           </nav>
-          <button className="mt-auto flex h-11 items-center justify-center gap-2 rounded-lg border bg-white font-semibold" onClick={logout}><LogOut size={18} />Sign out</button>
+          <button className="mt-auto flex h-11 items-center justify-center gap-2 rounded-lg border bg-white font-semibold disabled:opacity-60" onClick={logout} disabled={!hydrated}><LogOut size={18} />Sign out</button>
         </aside>
         <section className="mx-auto grid w-full max-w-6xl content-start gap-4 p-6">
           <header className="flex items-start justify-between gap-4 max-md:grid">
@@ -167,7 +191,7 @@ export function RuntimeDashboard({
 
           <section className="grid grid-cols-[1fr_auto_1fr] items-end gap-3 rounded-lg border bg-white/80 p-4 max-lg:grid-cols-1">
             <label className="grid gap-2 text-sm font-semibold">Scenario<select className="h-11 rounded-lg border px-3" value={scenarioId} onChange={(event) => setScenarioId(event.target.value)}>{scenarios.map((scenario) => <option key={scenario.id} value={scenario.id}>{scenario.title}</option>)}</select></label>
-            <button className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 font-semibold text-white" onClick={startRun} disabled={running}><Play size={18} fill="currentColor" />{running ? "Running agent" : "Run protected agent"}</button>
+            <button className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 font-semibold text-white disabled:opacity-60" onClick={startRun} disabled={!hydrated || running}><Play size={18} fill="currentColor" />{running ? "Running agent" : "Run protected agent"}</button>
             {runs.length ? <label className="grid gap-2 text-sm font-semibold">Run<select className="h-11 rounded-lg border px-3" value={selectedRun?.id ?? ""} onChange={(event) => setSelectedRunId(event.target.value)}>{runs.map((run) => <option key={run.id} value={run.id}>{formatRuntimeDate(run.createdAt)} - {run.status}</option>)}</select></label> : null}
           </section>
           {error ? <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">{error}</p> : null}
@@ -207,7 +231,7 @@ export function RuntimeDashboard({
                 <h2 className="text-2xl font-semibold">Founder and enterprise readiness</h2>
               </div>
               <div className="flex flex-wrap justify-end gap-2">
-                <button className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold" onClick={createExternalReviewLink} disabled={creatingShare}><Link2 size={16} />{creatingShare ? "Creating link" : "Create external review link"}</button>
+                <button className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold disabled:opacity-60" onClick={createExternalReviewLink} disabled={!hydrated || creatingShare}><Link2 size={16} />{creatingShare ? "Creating link" : "Create external review link"}</button>
                 <a className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold" href="/api/traceryx/reviewer-packet"><ArrowDownToLine size={16} />Download reviewer packet</a>
                 <span className="inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-sm font-semibold"><ListChecks size={16} />{readiness.filter((item) => item.status === "ready").length}/{readiness.length} ready</span>
               </div>
@@ -223,10 +247,10 @@ export function RuntimeDashboard({
                 <label className="grid gap-1 text-sm font-semibold">Priority<select className="h-10 rounded-lg border px-2" value={feedbackForm.priority} onChange={(event) => setFeedbackForm((current) => ({ ...current, priority: event.target.value as ReviewerFeedback["priority"] }))}><option value="critical">critical</option><option value="high">high</option><option value="medium">medium</option></select></label>
                 <label className="grid gap-1 text-sm font-semibold">Blocker<textarea className="min-h-24 rounded-lg border p-2" value={feedbackForm.blocker} onChange={(event) => setFeedbackForm((current) => ({ ...current, blocker: event.target.value }))} /></label>
                 <label className="grid gap-1 text-sm font-semibold">Requested proof<textarea className="min-h-20 rounded-lg border p-2" value={feedbackForm.requestedProof} onChange={(event) => setFeedbackForm((current) => ({ ...current, requestedProof: event.target.value }))} /></label>
-                <button className="h-10 rounded-lg bg-slate-950 px-4 font-semibold text-white" onClick={submitFeedback} disabled={submittingFeedback}>{submittingFeedback ? "Saving" : "Save reviewer blocker"}</button>
+                <button className="h-10 rounded-lg bg-slate-950 px-4 font-semibold text-white disabled:opacity-60" onClick={submitFeedback} disabled={!hydrated || submittingFeedback}>{submittingFeedback ? "Saving" : "Save reviewer blocker"}</button>
               </div>
               <div className="grid content-start gap-3">
-                {feedback.length ? feedback.map((item) => <article className="rounded-lg border p-4" key={item.id}><div className="flex items-center justify-between gap-3"><strong>{item.company}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{item.priority}</span></div><p className="mt-2 text-sm text-slate-700">{item.blocker}</p><p className="mt-2 text-xs text-slate-500">Needs: {item.requestedProof}</p><small className="text-slate-500">{item.role} - {formatRuntimeDate(item.createdAt)}</small></article>) : <p className="rounded-lg border border-dashed p-4 text-slate-500">No reviewer blockers captured yet.</p>}
+                {feedback.length ? feedback.map((item) => <article className="rounded-lg border p-4" data-feedback-id={item.id} key={item.id}><div className="flex items-center justify-between gap-3"><strong>{item.company}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{item.priority}</span></div><p className="mt-2 text-sm text-slate-700">{item.blocker}</p><p className="mt-2 text-xs text-slate-500">Needs: {item.requestedProof}</p><div className="mt-3 flex flex-wrap items-center gap-2"><span className={`rounded-lg border px-2 py-1 text-xs font-semibold ${item.status === "resolved" ? "text-emerald-700" : item.status === "triaged" ? "text-blue-700" : "text-amber-700"}`}>{item.status}</span><button className="h-8 rounded-lg border px-3 text-xs font-semibold disabled:opacity-60" onClick={() => updateFeedbackStatus(item.id, "triaged")} disabled={!hydrated || updatingFeedbackId === item.id}>Mark triaged</button><button className="h-8 rounded-lg border px-3 text-xs font-semibold disabled:opacity-60" onClick={() => updateFeedbackStatus(item.id, "resolved")} disabled={!hydrated || updatingFeedbackId === item.id}>Mark resolved</button></div><input className="mt-2 h-9 w-full rounded-lg border px-2 text-sm" placeholder="Resolution note" value={feedbackResolutions[item.id] ?? item.resolution ?? ""} onChange={(event) => setFeedbackResolutions((current) => ({ ...current, [item.id]: event.target.value }))} />{item.resolution ? <p className="mt-2 rounded-lg border bg-emerald-50 p-2 text-xs text-emerald-800">Resolution: {item.resolution}</p> : null}<small className="mt-2 block text-slate-500">{item.role} - {formatRuntimeDate(item.createdAt)}</small></article>) : <p className="rounded-lg border border-dashed p-4 text-slate-500">No reviewer blockers captured yet.</p>}
               </div>
             </div>
             <div className="mt-5 grid gap-3">
@@ -238,7 +262,7 @@ export function RuntimeDashboard({
           <section className="rounded-lg border bg-white/85 p-5">
             <div className="mb-3 flex items-center justify-between gap-3 max-sm:grid">
               <h2 className="text-2xl font-semibold">Boundary enforcement policy v{policyState.version}</h2>
-              <button className="h-10 rounded-lg border px-4 font-semibold" onClick={savePolicy} disabled={savingPolicy}>
+              <button className="h-10 rounded-lg border px-4 font-semibold disabled:opacity-60" onClick={savePolicy} disabled={!hydrated || savingPolicy}>
                 {savingPolicy ? "Saving" : "Save policy"}
               </button>
             </div>
@@ -324,6 +348,7 @@ function aggregateControls(runs: RuntimeRun[]) {
 
 function buildReadiness(runs: RuntimeRun[], packets: EvidencePacket[], feedback: ReviewerFeedback[]) {
   const hasBlockedRun = runs.some((run) => run.status === "blocked" || run.policyDecisions.some((decision) => !decision.allowed));
+  const unresolvedFeedback = feedback.filter((item) => item.status !== "resolved").length;
   return [
     {
       label: "Runtime lineage",
@@ -343,7 +368,7 @@ function buildReadiness(runs: RuntimeRun[], packets: EvidencePacket[], feedback:
     {
       label: "Reviewer intake",
       status: feedback.length ? "ready" : "missing",
-      detail: feedback.length ? `${feedback.length} blocker(s) captured in-product.` : "Capture startup and enterprise objections here."
+      detail: feedback.length ? `${feedback.length} blocker(s) captured, ${unresolvedFeedback} unresolved.` : "Capture startup and enterprise objections here."
     },
     {
       label: "Confidential compute",

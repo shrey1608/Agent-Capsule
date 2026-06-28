@@ -232,6 +232,24 @@ export async function saveReviewerFeedback(feedback: ReviewerFeedback) {
   });
 }
 
+export async function updateReviewerFeedback(input: {
+  orgId: string;
+  feedbackId: string;
+  status: ReviewerFeedback["status"];
+  resolution?: string;
+}) {
+  return mutateRuntimeData<ReviewerFeedback | null>((data) => {
+    const feedback = data.reviewerFeedback.find((item) => item.orgId === input.orgId && item.id === input.feedbackId);
+    if (!feedback) return null;
+    const updatedAt = now();
+    feedback.status = input.status;
+    feedback.resolution = input.resolution?.trim() || feedback.resolution;
+    feedback.updatedAt = updatedAt;
+    feedback.resolvedAt = input.status === "resolved" ? updatedAt : undefined;
+    return feedback;
+  });
+}
+
 export async function listReviewerShares(orgId: string) {
   const data = await readRuntimeData();
   return data.reviewerShares.filter((share) => share.orgId === orgId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));

@@ -40,7 +40,9 @@ export async function buildReviewerPacket(orgId: string, options?: {
     generatedFrom: {
       runs: runs.length,
       evidencePackets: evidencePackets.length,
-      reviewerFeedback: reviewerFeedback.length
+      reviewerFeedback: reviewerFeedback.length,
+      openFeedback: reviewerFeedback.filter((item) => item.status !== "resolved").length,
+      resolvedFeedback: reviewerFeedback.filter((item) => item.status === "resolved").length
     },
     runs: runs.map((run) => {
       const evidencePacket = evidenceByRun.get(run.id);
@@ -83,8 +85,11 @@ export async function buildReviewerPacket(orgId: string, options?: {
           requestedProof: item.requestedProof,
           priority: item.priority,
           status: item.status,
+          resolution: item.resolution,
           source: item.source ?? "dashboard",
-          createdAt: item.createdAt
+          createdAt: item.createdAt,
+          updatedAt: item.updatedAt,
+          resolvedAt: item.resolvedAt
         })),
     humanOnlyGaps: [
       "Real named design partners, buyer logos, and customer metrics must be supplied by the human team.",

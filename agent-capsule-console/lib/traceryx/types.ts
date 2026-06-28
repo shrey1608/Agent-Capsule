@@ -201,8 +201,11 @@ export type ReviewerFeedback = {
   blocker: string;
   requestedProof: string;
   priority: "critical" | "high" | "medium";
-  status: "open" | "triaged";
+  status: "open" | "triaged" | "resolved";
+  resolution?: string;
   createdAt: string;
+  updatedAt?: string;
+  resolvedAt?: string;
 };
 
 export type ReviewerShare = {

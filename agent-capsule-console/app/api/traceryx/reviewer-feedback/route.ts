@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { requireRuntimeSession } from "@/lib/traceryx/auth";
 import { id } from "@/lib/traceryx/crypto";
-import { listReviewerFeedback, saveReviewerFeedback } from "@/lib/traceryx/store";
+import { listReviewerFeedback, saveReviewerFeedback, updateReviewerFeedback } from "@/lib/traceryx/store";
 import type { ReviewerFeedback } from "@/lib/traceryx/types";
 
 export const runtime = "nodejs";
@@ -15,6 +15,12 @@ const feedbackSchema = z.object({
   blocker: z.string().trim().min(8).max(700),
   requestedProof: z.string().trim().min(4).max(500),
   priority: z.enum(["critical", "high", "medium"])
+});
+
+const feedbackUpdateSchema = z.object({
+  id: z.string().min(1),
+  status: z.enum(["open", "triaged", "resolved"]),
+  resolution: z.string().trim().max(700).optional()
 });
 
 export async function GET() {
@@ -48,6 +54,26 @@ export async function POST(request: Request) {
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Feedback submission failed." },
+      { status: 400 }
+    );
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const session = await requireRuntimeSession();
+    const body = feedbackUpdateSchema.parse(await request.json());
+    const feedback = await updateReviewerFeedback({
+      orgId: session.orgId,
+      feedbackId: body.id,
+      status: body.status,
+      resolution: body.resolution
+    });
+    if (!feedback) return NextResponse.json({ error: "Feedback not found." }, { status: 404 });
+    return NextResponse.json({ feedback });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Feedback update failed." },
       { status: 400 }
     );
   }
