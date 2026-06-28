@@ -189,6 +189,7 @@ export type RuntimeScenario = {
 };
 
 export type ReviewerRole = "startup-founder" | "ciso-buyer" | "platform-engineer" | "security-reviewer" | "procurement";
+export type ReviewerVerdict = "approve" | "needs-changes" | "blocked";
 
 export type ReviewerFeedback = {
   id: string;
@@ -201,6 +202,8 @@ export type ReviewerFeedback = {
   blocker: string;
   requestedProof: string;
   priority: "critical" | "high" | "medium";
+  verdict?: ReviewerVerdict;
+  readinessScore?: number;
   status: "open" | "triaged" | "resolved";
   resolution?: string;
   createdAt: string;

@@ -303,6 +303,8 @@ export async function saveExternalReviewerFeedback(token: string, input: {
   blocker: string;
   requestedProof: string;
   priority: ReviewerFeedback["priority"];
+  verdict?: ReviewerFeedback["verdict"];
+  readinessScore?: number;
 }) {
   return mutateRuntimeData<ReviewerFeedback | null>((data) => {
     const share = data.reviewerShares.find((item) => item.tokenHash === sha256(token) && isReviewerShareActive(item));
@@ -319,6 +321,8 @@ export async function saveExternalReviewerFeedback(token: string, input: {
       blocker: input.blocker,
       requestedProof: input.requestedProof,
       priority: input.priority,
+      verdict: input.verdict ?? "needs-changes",
+      readinessScore: input.readinessScore ?? 3,
       status: "open",
       createdAt: now()
     };

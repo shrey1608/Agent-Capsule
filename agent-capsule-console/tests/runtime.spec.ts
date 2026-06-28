@@ -32,12 +32,16 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await page.getByLabel("Company").fill(company);
   await page.getByLabel("Blocker").fill("Need proof that blocked tool calls are persisted for security review.");
   await page.getByLabel("Requested proof").fill("Show a signed evidence packet and public verification URL.");
+  await page.getByLabel("Verdict", { exact: true }).selectOption("blocked");
+  await page.getByLabel("Readiness score", { exact: true }).fill("2");
   const saveFeedbackResponsePromise = page.waitForResponse((response) => response.url().includes("/api/traceryx/reviewer-feedback") && response.request().method() === "POST");
   await page.getByRole("button", { name: "Save reviewer blocker" }).click();
   const saveFeedbackResponse = await saveFeedbackResponsePromise;
   expect(saveFeedbackResponse.ok()).toBeTruthy();
   const saveFeedbackPayload = await saveFeedbackResponse.json();
   expect(saveFeedbackPayload.feedback.company).toBe(company);
+  expect(saveFeedbackPayload.feedback.verdict).toBe("blocked");
+  expect(saveFeedbackPayload.feedback.readinessScore).toBe(2);
   const savedFeedback = page.locator(`[data-feedback-id="${saveFeedbackPayload.feedback.id}"]`);
   await expect(savedFeedback.getByText(company)).toBeVisible();
   await savedFeedback.getByPlaceholder("Resolution note").fill(resolution);
@@ -50,8 +54,10 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(reviewerPacket.schema).toBe("traceryx.reviewer_packet.v1");
   expect(reviewerPacket.generatedFrom.runs).toBeGreaterThan(0);
   expect(reviewerPacket.generatedFrom.resolvedFeedback).toBeGreaterThan(0);
+  expect(reviewerPacket.generatedFrom.reviewerSignal.blockedCount).toBeGreaterThan(0);
+  expect(reviewerPacket.generatedFrom.reviewerSignal.averageReadinessScore).toBeGreaterThan(0);
   expect(reviewerPacket.runs[0].evidence.publicVerifyPath).toMatch(/\/runtime\/verify\//);
-  expect(reviewerPacket.reviewerFeedback.some((item: { company: string; status: string; resolution?: string }) => item.company === company && item.status === "resolved" && item.resolution === resolution)).toBeTruthy();
+  expect(reviewerPacket.reviewerFeedback.some((item: { company: string; status: string; resolution?: string; verdict?: string; readinessScore?: number }) => item.company === company && item.status === "resolved" && item.resolution === resolution && item.verdict === "blocked" && item.readinessScore === 2)).toBeTruthy();
   expect(reviewerPacket.humanOnlyGaps).toContain("A published SOC 2 Type II report is not claimed by this runtime packet.");
   const verifyHref = await page.getByRole("link", { name: /Public verify/ }).getAttribute("href");
   await page.getByRole("button", { name: "Create external review link" }).click();
@@ -67,10 +73,13 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await page.getByLabel("Company").fill(externalCompany);
   await page.getByLabel("Blocker").fill("Need the review link to work without an internal dashboard login.");
   await page.getByLabel("Requested proof").fill("Public review page and signed evidence verification.");
+  await page.getByLabel("Verdict", { exact: true }).selectOption("approve");
+  await page.getByLabel("Readiness score", { exact: true }).fill("4");
   await page.getByRole("button", { name: "Submit feedback" }).click();
   await expect(page.getByText("Feedback recorded.")).toBeVisible();
   const packetAfterExternalFeedback = await (await page.request.get("/api/traceryx/reviewer-packet")).json();
-  expect(packetAfterExternalFeedback.reviewerFeedback.some((item: { company: string; source?: string }) => item.company === externalCompany && item.source === "external-review")).toBeTruthy();
+  expect(packetAfterExternalFeedback.generatedFrom.reviewerSignal.approvalCount).toBeGreaterThan(0);
+  expect(packetAfterExternalFeedback.reviewerFeedback.some((item: { company: string; source?: string; verdict?: string; readinessScore?: number }) => item.company === externalCompany && item.source === "external-review" && item.verdict === "approve" && item.readinessScore === 4)).toBeTruthy();
 
   await page.goto(verifyHref!);
   await expect(page).toHaveURL(/\/runtime\/verify\//);

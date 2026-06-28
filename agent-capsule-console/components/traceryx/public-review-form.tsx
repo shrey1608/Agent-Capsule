@@ -12,12 +12,16 @@ export function PublicReviewForm({ token }: { token: string }) {
     blocker: string;
     requestedProof: string;
     priority: ReviewerFeedback["priority"];
+    verdict: NonNullable<ReviewerFeedback["verdict"]>;
+    readinessScore: number;
   }>({
     role: "ciso-buyer",
     company: "",
     blocker: "",
     requestedProof: "",
-    priority: "high"
+    priority: "high",
+    verdict: "needs-changes",
+    readinessScore: 3
   });
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [error, setError] = useState("");
@@ -48,6 +52,8 @@ export function PublicReviewForm({ token }: { token: string }) {
         <label className="grid gap-1 text-sm font-semibold">Reviewer role<select className="h-10 rounded-lg border px-2" value={form.role} onChange={(event) => setForm((current) => ({ ...current, role: event.target.value as ReviewerFeedback["role"] }))}><option value="ciso-buyer">CISO buyer</option><option value="startup-founder">Startup founder</option><option value="platform-engineer">Agent-platform founder</option><option value="security-reviewer">Security reviewer</option><option value="procurement">Procurement</option></select></label>
         <label className="grid gap-1 text-sm font-semibold">Company<input className="h-10 rounded-lg border px-2" value={form.company} onChange={(event) => setForm((current) => ({ ...current, company: event.target.value }))} /></label>
         <label className="grid gap-1 text-sm font-semibold">Priority<select className="h-10 rounded-lg border px-2" value={form.priority} onChange={(event) => setForm((current) => ({ ...current, priority: event.target.value as ReviewerFeedback["priority"] }))}><option value="critical">critical</option><option value="high">high</option><option value="medium">medium</option></select></label>
+        <div className="grid gap-1 text-sm font-semibold"><label htmlFor="public-review-verdict">Verdict</label><select className="h-10 rounded-lg border px-2" id="public-review-verdict" value={form.verdict} onChange={(event) => setForm((current) => ({ ...current, verdict: event.target.value as NonNullable<ReviewerFeedback["verdict"]> }))}><option value="approve">approve</option><option value="needs-changes">needs changes</option><option value="blocked">blocked</option></select></div>
+        <div className="grid gap-1 text-sm font-semibold"><label htmlFor="public-review-score">Readiness score</label><input className="h-10 rounded-lg border px-2" id="public-review-score" max={5} min={1} type="number" value={form.readinessScore} onChange={(event) => setForm((current) => ({ ...current, readinessScore: Number(event.target.value) }))} /></div>
         <label className="grid gap-1 text-sm font-semibold">Requested proof<input className="h-10 rounded-lg border px-2" value={form.requestedProof} onChange={(event) => setForm((current) => ({ ...current, requestedProof: event.target.value }))} /></label>
         <label className="col-span-2 grid gap-1 text-sm font-semibold max-md:col-span-1">Blocker<textarea className="min-h-28 rounded-lg border p-2" value={form.blocker} onChange={(event) => setForm((current) => ({ ...current, blocker: event.target.value }))} /></label>
       </div>

@@ -53,12 +53,16 @@ export function RuntimeDashboard({
     blocker: string;
     requestedProof: string;
     priority: ReviewerFeedback["priority"];
+    verdict: NonNullable<ReviewerFeedback["verdict"]>;
+    readinessScore: number;
   }>({
     role: "ciso-buyer",
     company: "",
     blocker: "",
     requestedProof: "",
-    priority: "high"
+    priority: "high",
+    verdict: "needs-changes",
+    readinessScore: 3
   });
   const selectedRun = runs.find((run) => run.id === selectedRunId) ?? runs[0] ?? null;
   const packetByRun = useMemo(() => new Map(packets.map((packet) => [packet.runId, packet])), [packets]);
@@ -245,12 +249,14 @@ export function RuntimeDashboard({
                 <label className="grid gap-1 text-sm font-semibold">Reviewer role<select className="h-10 rounded-lg border px-2" value={feedbackForm.role} onChange={(event) => setFeedbackForm((current) => ({ ...current, role: event.target.value as ReviewerFeedback["role"] }))}><option value="ciso-buyer">CISO buyer</option><option value="startup-founder">Startup founder</option><option value="platform-engineer">Agent-platform founder</option><option value="security-reviewer">Security reviewer</option><option value="procurement">Procurement</option></select></label>
                 <label className="grid gap-1 text-sm font-semibold">Company<input className="h-10 rounded-lg border px-2" value={feedbackForm.company} onChange={(event) => setFeedbackForm((current) => ({ ...current, company: event.target.value }))} /></label>
                 <label className="grid gap-1 text-sm font-semibold">Priority<select className="h-10 rounded-lg border px-2" value={feedbackForm.priority} onChange={(event) => setFeedbackForm((current) => ({ ...current, priority: event.target.value as ReviewerFeedback["priority"] }))}><option value="critical">critical</option><option value="high">high</option><option value="medium">medium</option></select></label>
+                <div className="grid gap-1 text-sm font-semibold"><label htmlFor="dashboard-review-verdict">Verdict</label><select className="h-10 rounded-lg border px-2" id="dashboard-review-verdict" value={feedbackForm.verdict} onChange={(event) => setFeedbackForm((current) => ({ ...current, verdict: event.target.value as NonNullable<ReviewerFeedback["verdict"]> }))}><option value="approve">approve</option><option value="needs-changes">needs changes</option><option value="blocked">blocked</option></select></div>
+                <div className="grid gap-1 text-sm font-semibold"><label htmlFor="dashboard-review-score">Readiness score</label><input className="h-10 rounded-lg border px-2" id="dashboard-review-score" max={5} min={1} type="number" value={feedbackForm.readinessScore} onChange={(event) => setFeedbackForm((current) => ({ ...current, readinessScore: Number(event.target.value) }))} /></div>
                 <label className="grid gap-1 text-sm font-semibold">Blocker<textarea className="min-h-24 rounded-lg border p-2" value={feedbackForm.blocker} onChange={(event) => setFeedbackForm((current) => ({ ...current, blocker: event.target.value }))} /></label>
                 <label className="grid gap-1 text-sm font-semibold">Requested proof<textarea className="min-h-20 rounded-lg border p-2" value={feedbackForm.requestedProof} onChange={(event) => setFeedbackForm((current) => ({ ...current, requestedProof: event.target.value }))} /></label>
                 <button className="h-10 rounded-lg bg-slate-950 px-4 font-semibold text-white disabled:opacity-60" onClick={submitFeedback} disabled={!hydrated || submittingFeedback}>{submittingFeedback ? "Saving" : "Save reviewer blocker"}</button>
               </div>
               <div className="grid content-start gap-3">
-                {feedback.length ? feedback.map((item) => <article className="rounded-lg border p-4" data-feedback-id={item.id} key={item.id}><div className="flex items-center justify-between gap-3"><strong>{item.company}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{item.priority}</span></div><p className="mt-2 text-sm text-slate-700">{item.blocker}</p><p className="mt-2 text-xs text-slate-500">Needs: {item.requestedProof}</p><div className="mt-3 flex flex-wrap items-center gap-2"><span className={`rounded-lg border px-2 py-1 text-xs font-semibold ${item.status === "resolved" ? "text-emerald-700" : item.status === "triaged" ? "text-blue-700" : "text-amber-700"}`}>{item.status}</span><button className="h-8 rounded-lg border px-3 text-xs font-semibold disabled:opacity-60" onClick={() => updateFeedbackStatus(item.id, "triaged")} disabled={!hydrated || updatingFeedbackId === item.id}>Mark triaged</button><button className="h-8 rounded-lg border px-3 text-xs font-semibold disabled:opacity-60" onClick={() => updateFeedbackStatus(item.id, "resolved")} disabled={!hydrated || updatingFeedbackId === item.id}>Mark resolved</button></div><input className="mt-2 h-9 w-full rounded-lg border px-2 text-sm" placeholder="Resolution note" value={feedbackResolutions[item.id] ?? item.resolution ?? ""} onChange={(event) => setFeedbackResolutions((current) => ({ ...current, [item.id]: event.target.value }))} />{item.resolution ? <p className="mt-2 rounded-lg border bg-emerald-50 p-2 text-xs text-emerald-800">Resolution: {item.resolution}</p> : null}<small className="mt-2 block text-slate-500">{item.role} - {formatRuntimeDate(item.createdAt)}</small></article>) : <p className="rounded-lg border border-dashed p-4 text-slate-500">No reviewer blockers captured yet.</p>}
+                {feedback.length ? feedback.map((item) => <article className="rounded-lg border p-4" data-feedback-id={item.id} key={item.id}><div className="flex items-center justify-between gap-3"><strong>{item.company}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{item.priority}</span></div><p className="mt-2 text-sm text-slate-700">{item.blocker}</p><p className="mt-2 text-xs text-slate-500">Needs: {item.requestedProof}</p><div className="mt-3 flex flex-wrap gap-2"><span className="rounded-lg border px-2 py-1 text-xs font-semibold">Verdict: {item.verdict ?? "needs-changes"}</span><span className="rounded-lg border px-2 py-1 text-xs font-semibold">Score: {item.readinessScore ?? 3}/5</span></div><div className="mt-3 flex flex-wrap items-center gap-2"><span className={`rounded-lg border px-2 py-1 text-xs font-semibold ${item.status === "resolved" ? "text-emerald-700" : item.status === "triaged" ? "text-blue-700" : "text-amber-700"}`}>{item.status}</span><button className="h-8 rounded-lg border px-3 text-xs font-semibold disabled:opacity-60" onClick={() => updateFeedbackStatus(item.id, "triaged")} disabled={!hydrated || updatingFeedbackId === item.id}>Mark triaged</button><button className="h-8 rounded-lg border px-3 text-xs font-semibold disabled:opacity-60" onClick={() => updateFeedbackStatus(item.id, "resolved")} disabled={!hydrated || updatingFeedbackId === item.id}>Mark resolved</button></div><input className="mt-2 h-9 w-full rounded-lg border px-2 text-sm" placeholder="Resolution note" value={feedbackResolutions[item.id] ?? item.resolution ?? ""} onChange={(event) => setFeedbackResolutions((current) => ({ ...current, [item.id]: event.target.value }))} />{item.resolution ? <p className="mt-2 rounded-lg border bg-emerald-50 p-2 text-xs text-emerald-800">Resolution: {item.resolution}</p> : null}<small className="mt-2 block text-slate-500">{item.role} - {formatRuntimeDate(item.createdAt)}</small></article>) : <p className="rounded-lg border border-dashed p-4 text-slate-500">No reviewer blockers captured yet.</p>}
               </div>
             </div>
             <div className="mt-5 grid gap-3">
@@ -349,6 +355,10 @@ function aggregateControls(runs: RuntimeRun[]) {
 function buildReadiness(runs: RuntimeRun[], packets: EvidencePacket[], feedback: ReviewerFeedback[]) {
   const hasBlockedRun = runs.some((run) => run.status === "blocked" || run.policyDecisions.some((decision) => !decision.allowed));
   const unresolvedFeedback = feedback.filter((item) => item.status !== "resolved").length;
+  const scoredFeedback = feedback.filter((item) => typeof item.readinessScore === "number");
+  const averageScore = scoredFeedback.length
+    ? (scoredFeedback.reduce((total, item) => total + item.readinessScore!, 0) / scoredFeedback.length).toFixed(1)
+    : null;
   return [
     {
       label: "Runtime lineage",
@@ -368,7 +378,7 @@ function buildReadiness(runs: RuntimeRun[], packets: EvidencePacket[], feedback:
     {
       label: "Reviewer intake",
       status: feedback.length ? "ready" : "missing",
-      detail: feedback.length ? `${feedback.length} blocker(s) captured, ${unresolvedFeedback} unresolved.` : "Capture startup and enterprise objections here."
+      detail: feedback.length ? `${feedback.length} blocker(s) captured, ${unresolvedFeedback} unresolved${averageScore ? `, ${averageScore}/5 average score` : ""}.` : "Capture startup and enterprise objections here."
     },
     {
       label: "Confidential compute",

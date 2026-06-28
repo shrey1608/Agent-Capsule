@@ -5,6 +5,7 @@ import {
   listReviewerFeedback,
   listRuntimeRuns
 } from "@/lib/traceryx/store";
+import type { ReviewerFeedback } from "@/lib/traceryx/types";
 
 export async function buildReviewerPacket(orgId: string, options?: {
   includeFeedbackDetail?: boolean;
@@ -18,6 +19,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
     listReviewerFeedback(orgId)
   ]);
   const evidenceByRun = new Map(evidencePackets.map((packet) => [packet.runId, packet]));
+  const feedbackSummary = summarizeReviewerFeedback(reviewerFeedback);
   return {
     schema: "traceryx.reviewer_packet.v1",
     generatedAt: new Date().toISOString(),
@@ -42,7 +44,8 @@ export async function buildReviewerPacket(orgId: string, options?: {
       evidencePackets: evidencePackets.length,
       reviewerFeedback: reviewerFeedback.length,
       openFeedback: reviewerFeedback.filter((item) => item.status !== "resolved").length,
-      resolvedFeedback: reviewerFeedback.filter((item) => item.status === "resolved").length
+      resolvedFeedback: reviewerFeedback.filter((item) => item.status === "resolved").length,
+      reviewerSignal: feedbackSummary
     },
     runs: runs.map((run) => {
       const evidencePacket = evidenceByRun.get(run.id);
@@ -84,6 +87,8 @@ export async function buildReviewerPacket(orgId: string, options?: {
           blocker: item.blocker,
           requestedProof: item.requestedProof,
           priority: item.priority,
+          verdict: item.verdict,
+          readinessScore: item.readinessScore,
           status: item.status,
           resolution: item.resolution,
           source: item.source ?? "dashboard",
@@ -108,3 +113,16 @@ export async function buildReviewerPacket(orgId: string, options?: {
 }
 
 export type ReviewerPacket = Awaited<ReturnType<typeof buildReviewerPacket>>;
+
+function summarizeReviewerFeedback(feedback: ReviewerFeedback[]) {
+  const scored = feedback
+    .map((item) => item.readinessScore)
+    .filter((score): score is number => typeof score === "number");
+  const scoreTotal = scored.reduce((total, score) => total + score, 0);
+  return {
+    approvalCount: feedback.filter((item) => item.verdict === "approve").length,
+    needsChangesCount: feedback.filter((item) => item.verdict === "needs-changes" || !item.verdict).length,
+    blockedCount: feedback.filter((item) => item.verdict === "blocked").length,
+    averageReadinessScore: scored.length ? Number((scoreTotal / scored.length).toFixed(1)) : null
+  };
+}

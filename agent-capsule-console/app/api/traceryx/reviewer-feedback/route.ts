@@ -14,7 +14,9 @@ const feedbackSchema = z.object({
   company: z.string().trim().min(2).max(120),
   blocker: z.string().trim().min(8).max(700),
   requestedProof: z.string().trim().min(4).max(500),
-  priority: z.enum(["critical", "high", "medium"])
+  priority: z.enum(["critical", "high", "medium"]),
+  verdict: z.enum(["approve", "needs-changes", "blocked"]).default("needs-changes"),
+  readinessScore: z.coerce.number().int().min(1).max(5).default(3)
 });
 
 const feedbackUpdateSchema = z.object({
@@ -46,6 +48,8 @@ export async function POST(request: Request) {
       blocker: body.blocker,
       requestedProof: body.requestedProof,
       priority: body.priority,
+      verdict: body.verdict,
+      readinessScore: body.readinessScore,
       status: "open",
       createdAt: new Date().toISOString()
     };
