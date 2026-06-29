@@ -126,6 +126,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.getByText("Allowed run").first()).toBeVisible();
   await expect(page.getByText("Containment run").first()).toBeVisible();
   await expect(page.getByText("Compliance mapping").first()).toBeVisible();
+  await expect(page.getByText("Review signals", { exact: true })).toBeVisible();
+  await expect(page.getByText("Approvals", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Reviewer coverage" })).toBeVisible();
   await expect(page.getByText("1/5 roles covered")).toBeVisible();
   await expect(page.getByText("0/5 external roles covered")).toBeVisible();
@@ -137,9 +139,10 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.locator('[data-reviewer-target="ciso-buyer"]').getByText("needs external review", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Resolved improvements" })).toBeVisible();
   await expect(page.getByText("1 resolved / 0 open")).toBeVisible();
-  await expect(page.getByText("Open objections", { exact: true })).toBeVisible();
+  await expect(page.getByText("Open objections", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Human validation still required" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Runtime proof reviewers can inspect" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Share approval or objections." })).toBeVisible();
   await expect(page.getByRole("img", { name: /External review lineage graph/ }).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Egress ledger" }).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Boundary decisions" }).first()).toBeVisible();
@@ -155,8 +158,9 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(publicPacket.reviewerFeedback).toEqual([]);
   expect(publicPacket.generatedFrom.reviewerCoverage.missingRoles).toContain("Startup founder");
   expect(publicPacket.reviewLoop.nextReviewerTargets.some((target: { role: string; status: string; externalSignals: number }) => target.role === "startup-founder" && target.status === "missing" && target.externalSignals === 0)).toBeTruthy();
+  expect(publicPacket.reviewLoop.nextReviewerTargets.some((target: { role: string; requestedProof: string }) => target.role === "ciso-buyer" && target.requestedProof === "Send the external review link to this persona and capture their approval or concrete objection.")).toBeTruthy();
   expect(publicPacket.reviewLoop.humanValidationRequired).toContain("Confidential-compute attestation requires real CPU/GPU TEE hardware and attestation-gated key release before it can be claimed.");
-  expect(publicPacket.reviewLoop.resolvedImprovements.some((item: { gapCategory: string; resolved: number; open: number; status: string }) => item.gapCategory === "compliance-mapping" && item.resolved > 0 && item.open === 0 && item.status === "resolved")).toBeTruthy();
+  expect(publicPacket.reviewLoop.resolvedImprovements.some((item: { gapCategory: string; resolved: number; open: number; status: string; evidence: string }) => item.gapCategory === "compliance-mapping" && item.resolved > 0 && item.open === 0 && item.status === "resolved" && item.evidence.endsWith("no open objection remains."))).toBeTruthy();
   expect(publicPacket.runs.some((run: { evidence?: { downloadPath?: string | null } | null }) => run.evidence?.downloadPath)).toBeFalsy();
   const externalCompany = `Outside Buyer ${testInfo.project.name}-${Date.now()}`;
   await page.getByLabel("Reviewer role").selectOption("startup-founder");

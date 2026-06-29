@@ -29,10 +29,12 @@ export default async function ExternalReviewPage({ params }: { params: Promise<{
           <h1 className="mt-3 text-5xl font-semibold tracking-normal max-md:text-3xl">External TracerYX review</h1>
           <p className="mt-4 max-w-2xl text-lg text-slate-600">This page shows safe runtime evidence generated from persisted agent runs. It excludes passwords, private signing keys, raw prompts, and raw tool payloads.</p>
         </div>
-        <div className="grid grid-cols-4 gap-3 max-lg:grid-cols-2 max-sm:grid-cols-1">
+        <div className="grid grid-cols-6 gap-3 max-xl:grid-cols-3 max-lg:grid-cols-2 max-sm:grid-cols-1">
           <Metric label="Runs" value={String(packet.generatedFrom.runs)} />
           <Metric label="Evidence" value={String(packet.generatedFrom.evidencePackets)} />
-          <Metric label="Feedback" value={String(packet.generatedFrom.reviewerFeedback)} />
+          <Metric label="Review signals" value={String(packet.generatedFrom.reviewerFeedback)} />
+          <Metric label="Approvals" value={String(packet.generatedFrom.reviewerSignal.approvalCount)} />
+          <Metric label="Open objections" value={String(packet.generatedFrom.openReviewerObjections)} />
           <Metric label="Avg score" value={packet.generatedFrom.reviewerSignal.averageReadinessScore ? `${packet.generatedFrom.reviewerSignal.averageReadinessScore}/5` : "n/a"} />
         </div>
       </section>
@@ -114,7 +116,7 @@ export default async function ExternalReviewPage({ params }: { params: Promise<{
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
-  return <div className="grid min-h-24 content-between rounded-lg border bg-white/85 p-4"><span className="text-xs font-semibold uppercase text-slate-500">{label}</span><strong className="text-3xl">{value}</strong></div>;
+  return <div className="grid min-h-24 content-between rounded-lg border bg-white/85 p-4"><span className="text-xs font-semibold uppercase text-slate-500">{label}</span><strong className="text-2xl">{value}</strong></div>;
 }
 
 function RunEvidence({ run }: { run: ReviewerRun }) {

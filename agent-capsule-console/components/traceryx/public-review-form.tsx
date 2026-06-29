@@ -66,7 +66,7 @@ export function PublicReviewForm({ token }: { token: string }) {
   return (
     <section className="rounded-lg border bg-white/85 p-5">
       <p className="font-mono text-xs font-semibold uppercase text-emerald-700">Reviewer response</p>
-      <h2 className="mt-1 text-2xl font-semibold">Share approval or blockers.</h2>
+      <h2 className="mt-1 text-2xl font-semibold">Share approval or objections.</h2>
       <div className="mt-4 grid grid-cols-2 gap-3 max-md:grid-cols-1">
         <label className="grid gap-1 text-sm font-semibold">Reviewer role<select className="h-10 rounded-lg border px-2" value={form.role} onChange={(event) => setForm((current) => ({ ...current, role: event.target.value as ReviewerFeedback["role"] }))}><option value="ciso-buyer">CISO buyer</option><option value="startup-founder">Startup founder</option><option value="platform-engineer">Agent-platform founder</option><option value="security-reviewer">Security reviewer</option><option value="procurement">Procurement</option></select></label>
         <label className="grid gap-1 text-sm font-semibold">Company<input className="h-10 rounded-lg border px-2" value={form.company} onChange={(event) => setForm((current) => ({ ...current, company: event.target.value }))} /></label>

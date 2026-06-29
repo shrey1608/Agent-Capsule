@@ -61,7 +61,7 @@ export function buildNextReviewerTargets(reviewerCoverage: ReturnType<typeof sum
           ? "Resolve the open objection, then ask this reviewer persona to inspect the updated packet."
           : hasNoSignals
             ? "Invite this reviewer persona to inspect the safe packet and record an approval or concrete missing proof."
-            : "Send the external review link to this persona and capture their approval or blocker."
+            : "Send the external review link to this persona and capture their approval or concrete objection."
       };
     });
 }

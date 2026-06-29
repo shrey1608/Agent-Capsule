@@ -98,6 +98,6 @@ export function summarizeResolvedReviewerImprovements(themes: ReturnType<typeof 
     status: theme.open > 0 ? "partially-resolved" : "resolved",
     evidence: theme.open > 0
       ? `${theme.resolved} resolved with ${theme.open} still open.`
-      : `${theme.resolved} resolved and no open blocker remains.`
+      : `${theme.resolved} resolved and no open objection remains.`
   }));
 }
