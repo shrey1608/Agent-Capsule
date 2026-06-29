@@ -34,7 +34,7 @@ Without a private review link, the console opens to a runtime connection state. 
 
 ## TracerYX Runtime SaaS
 
-The authenticated TracerYX product is served from `/runtime`. It is separate from the local review console at `/` and replaces the removed landing-page package.
+The authenticated TracerYX product is served under `/runtime`. The `/runtime` entry route redirects directly to signup or the dashboard instead of rendering a landing page. It is separate from the local review console at `/`.
 
 For local evaluation without an LLM provider:
 
@@ -45,7 +45,7 @@ TRACERYX_JWT_SECRET=local-runtime-secret \
 npm run dev -- --port 3021
 ```
 
-Open `http://127.0.0.1:3021/runtime`, create a workspace, run a protected agent, inspect the lineage graph, create an external review link, submit a reviewer blocker, download the signed evidence packet, download the reviewer packet, and open the public verify link.
+Open `http://127.0.0.1:3021/runtime/signup`, create a workspace, run a protected agent, inspect the lineage graph, create an external review link, submit a reviewer blocker, download the signed evidence packet, download the reviewer packet, and open the public verify link.
 
 The reviewer packet is available from the dashboard and from:
 

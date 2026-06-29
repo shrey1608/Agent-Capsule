@@ -1,11 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-test("runtime marketing page is separate from the local review console", async ({ page }) => {
+test("runtime entry opens the product flow without a landing page", async ({ page }) => {
   await page.goto("/runtime");
-  await expect(page.getByRole("heading", { level: 1, name: "TracerYX" })).toBeVisible();
-  await expect(page.getByText("Keep your observability stack. Add the security plane.")).toBeVisible();
-  await expect(page.getByText("Marketing visuals read only from persisted runtime runs.")).toBeVisible();
-  await expect(page.getByRole("link", { name: /Trust page/ })).toBeVisible();
+  await expect(page).toHaveURL(/\/runtime\/signup/);
+  await expect(page.getByRole("heading", { name: "Create your TracerYX workspace" })).toBeVisible();
+  await expect(page.getByText("Keep your observability stack. Add the security plane.")).toHaveCount(0);
 });
 
 test("runtime user can run an agent and verify signed evidence", async ({ page }, testInfo) => {
