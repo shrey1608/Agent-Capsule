@@ -424,6 +424,11 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   const externalFeedbackCard = page.locator("[data-feedback-id]").filter({ hasText: externalCompany });
   await expect(externalFeedbackCard.getByText("Source: external review")).toBeVisible();
   await expect(externalFeedbackCard.getByText("Target: Startup founder")).toBeVisible();
+  const shareSummary = page.locator("[data-dashboard-share-summary]");
+  await expect(shareSummary.getByText("5 review links tracked")).toBeVisible();
+  await expect(shareSummary.getByText("3 without response")).toBeVisible();
+  await expect(shareSummary.getByText("2 responded")).toBeVisible();
+  await expect(page.locator("[data-share-id]")).toHaveCount(5);
   const createdShareAfterReload = page.locator(`[data-share-id="${createdShareId}"]`);
   await expect(createdShareAfterReload).toBeVisible();
   await expect(createdShareAfterReload.getByText("Responded")).toBeVisible();
@@ -436,6 +441,7 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(disabledSharePayload.share.id).toBe(createdShareId);
   expect(disabledSharePayload.share.disabledAt).toBeTruthy();
   await expect(createdShareAfterReload.getByText("Disabled").first()).toBeVisible();
+  await expect(shareSummary.getByText("1 disabled")).toBeVisible();
   const disabledShareList = await (await page.request.get("/api/traceryx/reviewer-share")).json();
   const disabledShare = disabledShareList.shares.find((share: { id: string }) => share.id === createdShareId);
   expect(disabledShare.tokenHash).toBeUndefined();
