@@ -79,13 +79,19 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(reviewerPacket.reviewerFeedback.some((item: { company: string; status: string; resolution?: string; verdict?: string; readinessScore?: number }) => item.company === company && item.status === "resolved" && item.resolution === resolution && item.verdict === "blocked" && item.readinessScore === 2)).toBeTruthy();
   expect(reviewerPacket.humanOnlyGaps).toContain("A published SOC 2 Type II report is not claimed by this runtime packet.");
   const verifyHref = await page.getByRole("link", { name: /Public verify/ }).getAttribute("href");
+  const createShareResponsePromise = page.waitForResponse((response) => response.url().includes("/api/traceryx/reviewer-share") && response.request().method() === "POST");
   await page.getByRole("button", { name: "Create external review link" }).click();
-  const externalReviewLink = page.getByRole("link", { name: "Open external review link" }).first();
+  const createShareResponse = await createShareResponsePromise;
+  expect(createShareResponse.ok()).toBeTruthy();
+  const createSharePayload = await createShareResponse.json();
+  const createdShareId = createSharePayload.share.id;
+  const externalReviewHref = createSharePayload.reviewPath;
+  const createdShare = page.locator(`[data-share-id="${createdShareId}"]`);
+  const externalReviewLink = createdShare.getByRole("link", { name: "Open external review link" });
   await expect(externalReviewLink).toBeVisible();
-  const externalReviewHref = await externalReviewLink.getAttribute("href");
   expect(externalReviewHref).toMatch(/\/runtime\/review\//);
   const shareList = await (await page.request.get("/api/traceryx/reviewer-share")).json();
-  expect(shareList.shares[0].tokenHash).toBeUndefined();
+  expect(shareList.shares.find((share: { id: string }) => share.id === createdShareId).tokenHash).toBeUndefined();
   await page.goto(externalReviewHref!);
   await expect(page.getByRole("heading", { name: "External TracerYX review" })).toBeVisible();
   await expect(page.getByText("Allowed run").first()).toBeVisible();
@@ -101,6 +107,24 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   const packetAfterExternalFeedback = await (await page.request.get("/api/traceryx/reviewer-packet")).json();
   expect(packetAfterExternalFeedback.generatedFrom.reviewerSignal.approvalCount).toBeGreaterThan(0);
   expect(packetAfterExternalFeedback.reviewerFeedback.some((item: { company: string; source?: string; verdict?: string; readinessScore?: number }) => item.company === externalCompany && item.source === "external-review" && item.verdict === "approve" && item.readinessScore === 4)).toBeTruthy();
+
+  await page.goto("/runtime/dashboard");
+  const createdShareAfterReload = page.locator(`[data-share-id="${createdShareId}"]`);
+  await expect(createdShareAfterReload).toBeVisible();
+  const disableShareResponsePromise = page.waitForResponse((response) => response.url().includes("/api/traceryx/reviewer-share") && response.request().method() === "PATCH");
+  await createdShareAfterReload.getByRole("button", { name: "Disable review link" }).click();
+  const disableShareResponse = await disableShareResponsePromise;
+  expect(disableShareResponse.ok()).toBeTruthy();
+  const disabledSharePayload = await disableShareResponse.json();
+  expect(disabledSharePayload.share.id).toBe(createdShareId);
+  expect(disabledSharePayload.share.disabledAt).toBeTruthy();
+  await expect(createdShareAfterReload.getByText("Disabled").first()).toBeVisible();
+  const disabledShareList = await (await page.request.get("/api/traceryx/reviewer-share")).json();
+  const disabledShare = disabledShareList.shares.find((share: { id: string }) => share.id === createdShareId);
+  expect(disabledShare.tokenHash).toBeUndefined();
+  expect(disabledShare.disabledAt).toBeTruthy();
+  const disabledReviewResponse = await page.goto(externalReviewHref!);
+  expect(disabledReviewResponse?.status()).toBe(404);
 
   await page.goto(verifyHref!);
   await expect(page).toHaveURL(/\/runtime\/verify\//);

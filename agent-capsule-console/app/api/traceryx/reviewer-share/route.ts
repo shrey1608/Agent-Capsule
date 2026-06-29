@@ -3,8 +3,8 @@ import { z } from "zod";
 
 import { requireRuntimeSession } from "@/lib/traceryx/auth";
 import { buildReviewLaunchChecklist, canCreateExternalReview } from "@/lib/traceryx/review-readiness";
-import { createReviewerShare, listEvidencePackets, listReviewerShares, listRuntimeRuns } from "@/lib/traceryx/store";
-import type { ReviewerShare } from "@/lib/traceryx/types";
+import { publicReviewerShare } from "@/lib/traceryx/reviewer-share";
+import { createReviewerShare, disableReviewerShare, listEvidencePackets, listReviewerShares, listRuntimeRuns } from "@/lib/traceryx/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,11 +14,16 @@ const shareSchema = z.object({
   expiresInDays: z.number().int().min(1).max(90).optional()
 });
 
+const shareUpdateSchema = z.object({
+  id: z.string().min(1),
+  disabled: z.literal(true)
+});
+
 export async function GET() {
   try {
     const session = await requireRuntimeSession();
     const shares = await listReviewerShares(session.orgId);
-    return NextResponse.json({ shares: shares.map(publicShare) });
+    return NextResponse.json({ shares: shares.map(publicReviewerShare) });
   } catch {
     return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   }
@@ -44,7 +49,7 @@ export async function POST(request: Request) {
       label: body.label,
       expiresInDays: body.expiresInDays
     });
-    return NextResponse.json({ share: publicShare(share), reviewPath: `/runtime/review/${token}` });
+    return NextResponse.json({ share: publicReviewerShare(share), reviewPath: `/runtime/review/${token}` });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Could not create review link." },
@@ -53,7 +58,17 @@ export async function POST(request: Request) {
   }
 }
 
-function publicShare(share: ReviewerShare) {
-  const { tokenHash: _tokenHash, ...safeShare } = share;
-  return safeShare;
+export async function PATCH(request: Request) {
+  try {
+    const session = await requireRuntimeSession();
+    const body = shareUpdateSchema.parse(await request.json());
+    const share = await disableReviewerShare({ orgId: session.orgId, shareId: body.id });
+    if (!share) return NextResponse.json({ error: "Review link not found." }, { status: 404 });
+    return NextResponse.json({ share: publicReviewerShare(share) });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Could not update review link." },
+      { status: 400 }
+    );
+  }
 }

@@ -255,6 +255,15 @@ export async function listReviewerShares(orgId: string) {
   return data.reviewerShares.filter((share) => share.orgId === orgId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+export async function disableReviewerShare(input: { orgId: string; shareId: string }) {
+  return mutateRuntimeData<ReviewerShare | null>((data) => {
+    const share = data.reviewerShares.find((item) => item.orgId === input.orgId && item.id === input.shareId);
+    if (!share) return null;
+    share.disabledAt = share.disabledAt ?? now();
+    return share;
+  });
+}
+
 export async function createReviewerShare(input: {
   orgId: string;
   createdByUserId: string;

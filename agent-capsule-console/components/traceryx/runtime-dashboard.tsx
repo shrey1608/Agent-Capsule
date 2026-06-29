@@ -42,6 +42,7 @@ export function RuntimeDashboard({
   const [submittingFeedback, setSubmittingFeedback] = useState(false);
   const [creatingShare, setCreatingShare] = useState(false);
   const [updatingFeedbackId, setUpdatingFeedbackId] = useState("");
+  const [updatingShareId, setUpdatingShareId] = useState("");
   const [error, setError] = useState("");
   const [policyState, setPolicyState] = useState(policy);
   const [feedback, setFeedback] = useState(initialFeedback);
@@ -160,6 +161,28 @@ export function RuntimeDashboard({
     setShareLinks((current) => ({ ...current, [payload.share!.id]: payload.reviewPath! }));
   }
 
+  async function disableExternalReviewLink(shareId: string) {
+    setUpdatingShareId(shareId);
+    setError("");
+    const response = await fetch("/api/traceryx/reviewer-share", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: shareId, disabled: true })
+    });
+    const payload = (await response.json()) as { share?: ReviewerShareSummary; error?: string };
+    setUpdatingShareId("");
+    if (!response.ok || !payload.share) {
+      setError(payload.error ?? "Could not disable external review link.");
+      return;
+    }
+    setShares((current) => current.map((share) => (share.id === payload.share!.id ? payload.share! : share)));
+    setShareLinks((current) => {
+      const next = { ...current };
+      delete next[payload.share!.id];
+      return next;
+    });
+  }
+
   async function updateFeedbackStatus(feedbackId: string, status: ReviewerFeedback["status"]) {
     setUpdatingFeedbackId(feedbackId);
     setError("");
@@ -271,7 +294,7 @@ export function RuntimeDashboard({
             </div>
             <div className="mt-5 grid gap-3">
               <h3 className="text-lg font-semibold">External review links</h3>
-              {shares.length ? shares.slice(0, 4).map((share) => <article className="rounded-lg border p-4" key={share.id}><div className="flex flex-wrap items-center justify-between gap-3"><div><strong>{share.label}</strong><p className="text-xs text-slate-500">Expires {formatRuntimeDate(share.expiresAt)}{share.lastViewedAt ? ` - last viewed ${formatRuntimeDate(share.lastViewedAt)}` : ""}</p></div>{shareLinks[share.id] ? <a className="inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-sm font-semibold text-emerald-700" href={shareLinks[share.id]}><ExternalLink size={15} />Open external review link</a> : <span className="rounded-lg border px-3 py-2 text-xs text-slate-500">Generate a new link to reveal its token.</span>}</div></article>) : <p className="rounded-lg border border-dashed p-4 text-slate-500">No external review links created yet.</p>}
+              {shares.length ? shares.slice(0, 4).map((share) => <article className="rounded-lg border p-4" data-share-id={share.id} key={share.id}><div className="flex flex-wrap items-center justify-between gap-3"><div><strong>{share.label}</strong><p className="text-xs text-slate-500">{share.disabledAt ? `Disabled ${formatRuntimeDate(share.disabledAt)}` : `Expires ${formatRuntimeDate(share.expiresAt)}`}{share.lastViewedAt ? ` - last viewed ${formatRuntimeDate(share.lastViewedAt)}` : ""}</p></div><div className="flex flex-wrap items-center gap-2">{share.disabledAt ? <span className="rounded-lg border px-3 py-2 text-xs font-semibold text-red-700">Disabled</span> : shareLinks[share.id] ? <a className="inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-sm font-semibold text-emerald-700" href={shareLinks[share.id]}><ExternalLink size={15} />Open external review link</a> : <span className="rounded-lg border px-3 py-2 text-xs text-slate-500">Generate a new link to reveal its token.</span>}{share.disabledAt ? null : <button className="h-9 rounded-lg border px-3 text-sm font-semibold disabled:opacity-60" onClick={() => disableExternalReviewLink(share.id)} disabled={!hydrated || updatingShareId === share.id}>{updatingShareId === share.id ? "Disabling" : "Disable review link"}</button>}</div></div></article>) : <p className="rounded-lg border border-dashed p-4 text-slate-500">No external review links created yet.</p>}
             </div>
           </section>
 
