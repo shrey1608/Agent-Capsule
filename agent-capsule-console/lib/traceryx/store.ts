@@ -142,14 +142,23 @@ export async function createRuntimeUser(input: { email: string; name: string; pa
   return mutateRuntimeData<RuntimeUser>((data) => {
     const email = input.email.trim().toLowerCase();
     if (data.users.some((user) => user.email === email)) throw new Error("A user with that email already exists.");
+    const createdAt = now();
+    const workspaceName = input.name.trim() || email.split("@")[0];
+    const organization = {
+      id: id("org"),
+      name: `${workspaceName} Workspace`,
+      policy: structuredClone(defaultPolicy),
+      createdAt
+    };
     const user: RuntimeUser = {
       id: id("usr"),
-      orgId: data.organizations[0].id,
+      orgId: organization.id,
       email,
-      name: input.name.trim() || email.split("@")[0],
+      name: workspaceName,
       passwordHash: input.passwordHash,
-      createdAt: now()
+      createdAt
     };
+    data.organizations.push(organization);
     data.users.push(user);
     return user;
   });

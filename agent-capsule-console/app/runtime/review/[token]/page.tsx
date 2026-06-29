@@ -1,4 +1,4 @@
-import { ArrowRight, FileCheck2, KeyRound, ShieldCheck } from "lucide-react";
+import { ArrowDownToLine, ArrowRight, FileCheck2, KeyRound, ShieldCheck } from "lucide-react";
 import { notFound } from "next/navigation";
 
 import { PublicReviewForm } from "@/components/traceryx/public-review-form";
@@ -40,7 +40,10 @@ export default async function ExternalReviewPage({ params }: { params: Promise<{
         <div className="rounded-lg border bg-white/85 p-5">
           <div className="flex items-start justify-between gap-3 max-md:grid">
             <div><h2 className="text-2xl font-semibold">Review packet summary</h2><p className="mt-1 text-slate-600">{share.label} expires {formatDate(share.expiresAt)}.</p></div>
-            <a className="inline-flex h-10 items-center gap-2 rounded-lg border px-4 font-semibold" href="/runtime/trust"><ShieldCheck size={16} />Verify public key</a>
+            <div className="flex flex-wrap gap-2">
+              <a className="inline-flex h-10 items-center gap-2 rounded-lg border px-4 font-semibold" href={`/api/traceryx/reviewer-share/${encodeURIComponent(token)}/packet`}><ArrowDownToLine size={16} />Download safe packet</a>
+              <a className="inline-flex h-10 items-center gap-2 rounded-lg border px-4 font-semibold" href="/runtime/trust"><ShieldCheck size={16} />Verify public key</a>
+            </div>
           </div>
           <div className="mt-4 grid grid-cols-2 gap-3 max-lg:grid-cols-1">
             {runs.length ? runs.map((run) => <article className="rounded-lg border p-4" key={run.id}><div className="flex flex-wrap items-center justify-between gap-2"><strong>{run.agentName}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{run.status}</span></div><p className="mt-2 text-sm text-slate-600">{run.summary}</p><p className="mt-2 text-xs text-slate-500">{run.toolCallCount} tool calls - {run.egressLedger.length} destinations - {run.spanCount} spans</p>{run.evidence ? <a className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-emerald-700" href={run.evidence.publicVerifyPath}>Public verify <ArrowRight size={14} /></a> : null}</article>) : <p className="rounded-lg border border-dashed p-4 text-slate-500">No persisted runtime runs are available yet.</p>}

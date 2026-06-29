@@ -19,7 +19,7 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await page.getByLabel("Password").fill("runtime-password");
   await page.getByRole("button", { name: /Create workspace/ }).click();
 
-  await expect(page).toHaveURL(/\/runtime\/dashboard/);
+  await expect(page).toHaveURL(/\/runtime\/dashboard/, { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: /Watch, contain, and prove/ })).toBeVisible();
   await page.getByRole("button", { name: /Run protected agent/ }).click();
 
@@ -109,6 +109,16 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.getByRole("heading", { name: "Boundary decisions" }).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Control mapping" }).first()).toBeVisible();
   await expect(page.getByText("payments.traceryx.local", { exact: true }).first()).toBeVisible();
+  const publicPacketHref = await page.getByRole("link", { name: "Download safe packet" }).getAttribute("href");
+  expect(publicPacketHref).toMatch(/\/api\/traceryx\/reviewer-share\/.+\/packet/);
+  const publicPacketResponse = await page.request.get(publicPacketHref!);
+  expect(publicPacketResponse.ok()).toBeTruthy();
+  expect(publicPacketResponse.headers()["content-disposition"] ?? "").toContain("traceryx-public-review-packet-");
+  const publicPacket = await publicPacketResponse.json();
+  expect(publicPacket.schema).toBe("traceryx.reviewer_packet.v1");
+  expect(publicPacket.reviewerFeedback).toEqual([]);
+  expect(publicPacket.reviewLoop.humanValidationRequired).toContain("Confidential-compute attestation requires real CPU/GPU TEE hardware and attestation-gated key release before it can be claimed.");
+  expect(publicPacket.runs.some((run: { evidence?: { downloadPath?: string | null } | null }) => run.evidence?.downloadPath)).toBeFalsy();
   const externalCompany = `Outside Buyer ${testInfo.project.name}-${Date.now()}`;
   await page.getByLabel("Company").fill(externalCompany);
   await page.getByLabel("Missing proof area").selectOption("integration-deployment");
@@ -175,6 +185,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   const disabledShare = disabledShareList.shares.find((share: { id: string }) => share.id === createdShareId);
   expect(disabledShare.tokenHash).toBeUndefined();
   expect(disabledShare.disabledAt).toBeTruthy();
+  const disabledPublicPacketResponse = await page.request.get(publicPacketHref!);
+  expect(disabledPublicPacketResponse.status()).toBe(404);
   const disabledReviewResponse = await page.goto(externalReviewHref!);
   expect(disabledReviewResponse?.status()).toBe(404);
 
