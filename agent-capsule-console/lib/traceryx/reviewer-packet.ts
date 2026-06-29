@@ -3,23 +3,26 @@ import {
   getRuntimeSigningKey,
   listEvidencePackets,
   listReviewerFeedback,
+  listReviewerShares,
   listRuntimeRuns
 } from "@/lib/traceryx/store";
 import { buildReviewLaunchChecklist, summarizeScenarioCoverage } from "@/lib/traceryx/review-readiness";
 import { buildReviewerImprovementLedger, isOpenReviewerObjection, summarizeResolvedReviewerImprovements, summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
 import { buildNextReviewerTargets, summarizeReviewerCoverage } from "@/lib/traceryx/reviewer-coverage";
+import { summarizePendingReviewerShares } from "@/lib/traceryx/reviewer-share";
 import type { ReviewerFeedback } from "@/lib/traceryx/types";
 
 export async function buildReviewerPacket(orgId: string, options?: {
   includeFeedbackDetail?: boolean;
   includeEvidenceDownloadPath?: boolean;
 }) {
-  const [organization, signingKey, runs, evidencePackets, reviewerFeedback] = await Promise.all([
+  const [organization, signingKey, runs, evidencePackets, reviewerFeedback, reviewerShares] = await Promise.all([
     getRuntimeOrganization(orgId),
     getRuntimeSigningKey(),
     listRuntimeRuns(orgId),
     listEvidencePackets(orgId),
-    listReviewerFeedback(orgId)
+    listReviewerFeedback(orgId),
+    listReviewerShares(orgId)
   ]);
   const evidenceByRun = new Map(evidencePackets.map((packet) => [packet.runId, packet]));
   const feedbackSummary = summarizeReviewerFeedback(reviewerFeedback);
@@ -27,6 +30,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
   const openReviewerObjections = reviewerFeedback.filter(isOpenReviewerObjection);
   const missingProofThemes = summarizeReviewerGapThemes(reviewerFeedback);
   const reviewerCoverage = summarizeReviewerCoverage(reviewerFeedback);
+  const pendingReviewerInvitations = summarizePendingReviewerShares(reviewerShares);
   const scenarioCoverage = summarizeScenarioCoverage(runs);
   const launchChecklist = buildReviewLaunchChecklist(runs, evidencePackets, reviewerFeedback);
   const humanOnlyGaps = [
@@ -46,7 +50,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
       runtimePath: "/runtime",
       trustPath: "/runtime/trust",
       publicKeyEndpoint: "/api/traceryx/trust/public-key",
-      note: "Generated from persisted runtime runs and reviewer feedback. No password hashes, private keys, raw prompts, or raw tool payloads are included."
+      note: "Generated from persisted runtime runs, reviewer feedback, and safe review-link metadata. No password hashes, private keys, link tokens, raw prompts, or raw tool payloads are included."
     },
     signingPublicKey: {
       keyId: signingKey.keyId,
@@ -64,6 +68,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
       resolvedFeedback: reviewerFeedback.filter((item) => item.status === "resolved").length,
       reviewerSignal: feedbackSummary,
       reviewerCoverage,
+      pendingReviewerInvitations,
       missingProofThemes,
       scenarioCoverage,
       launchChecklist
@@ -71,6 +76,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
     reviewLoop: buildReviewLoopSnapshot({
       feedback: reviewerFeedback,
       reviewerCoverage,
+      pendingReviewerInvitations,
       launchChecklist,
       missingProofThemes,
       humanOnlyGaps,
@@ -157,6 +163,7 @@ function summarizeReviewerFeedback(feedback: ReviewerFeedback[]) {
 function buildReviewLoopSnapshot(input: {
   feedback: ReviewerFeedback[];
   reviewerCoverage: ReturnType<typeof summarizeReviewerCoverage>;
+  pendingReviewerInvitations: ReturnType<typeof summarizePendingReviewerShares>;
   launchChecklist: ReturnType<typeof buildReviewLaunchChecklist>;
   missingProofThemes: ReturnType<typeof summarizeReviewerGapThemes>;
   humanOnlyGaps: string[];
@@ -214,6 +221,7 @@ function buildReviewLoopSnapshot(input: {
     },
     resolvedImprovements: summarizeResolvedReviewerImprovements(input.missingProofThemes),
     improvementLedger: buildReviewerImprovementLedger(input.feedback, { includeReviewerDetail: input.includeFeedbackDetail }),
+    pendingReviewerInvitations: input.pendingReviewerInvitations,
     nextReviewerTargets: buildNextReviewerTargets(input.reviewerCoverage),
     nextActions: [...checklistActions, ...feedbackActions],
     humanValidationRequired: input.humanOnlyGaps

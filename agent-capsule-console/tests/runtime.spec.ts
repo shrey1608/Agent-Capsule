@@ -116,6 +116,9 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(reviewerPacket.generatedFrom.reviewerCoverage.requiredRoles).toBe(5);
   expect(reviewerPacket.generatedFrom.reviewerCoverage.coveredRoles).toBe(1);
   expect(reviewerPacket.generatedFrom.reviewerCoverage.externalCoveredRoles).toBe(0);
+  expect(reviewerPacket.generatedFrom.pendingReviewerInvitations.activeLinks).toBe(1);
+  expect(reviewerPacket.generatedFrom.pendingReviewerInvitations.roles.some((role: { role: string; activeLinks: number; latestExpiresAt?: string }) => role.role === "ciso-buyer" && role.activeLinks === 1 && Boolean(role.latestExpiresAt))).toBeTruthy();
+  expect(reviewerPacket.reviewLoop.pendingReviewerInvitations.activeLinks).toBe(reviewerPacket.generatedFrom.pendingReviewerInvitations.activeLinks);
   expect(reviewerPacket.generatedFrom.reviewerCoverage.missingExternalRoles).toContain("CISO buyer");
   expect(reviewerPacket.generatedFrom.reviewerCoverage.roles.some((role: { role: string; total: number; resolvedObjections: number; status: string }) => role.role === "ciso-buyer" && role.total > 0 && role.resolvedObjections > 0 && role.status === "covered")).toBeTruthy();
   expect(reviewerPacket.generatedFrom.scenarioCoverage.allowedRuns).toBeGreaterThan(0);
@@ -162,6 +165,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.getByRole("heading", { name: "Reviewer targets" })).toBeVisible();
   await expect(page.locator('[data-reviewer-target="startup-founder"]').getByText("missing", { exact: true })).toBeVisible();
   await expect(page.locator('[data-reviewer-target="ciso-buyer"]').getByText("needs external review", { exact: true })).toBeVisible();
+  await expect(page.locator('[data-reviewer-target-invitation="startup-founder"]').getByText("1 active external link pending")).toBeVisible();
+  await expect(page.locator('[data-reviewer-target-invitation="ciso-buyer"]').getByText("1 active external link pending")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Resolved improvements" })).toBeVisible();
   await expect(page.getByText("1 resolved / 0 open")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Improvement ledger" })).toBeVisible();
@@ -192,6 +197,11 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(publicPacket.shareContext.tokenHash).toBeUndefined();
   expect(publicPacket.reviewerFeedback).toEqual([]);
   expect(publicPacket.generatedFrom.reviewerCoverage.missingRoles).toContain("Startup founder");
+  expect(publicPacket.generatedFrom.pendingReviewerInvitations.activeLinks).toBeGreaterThanOrEqual(2);
+  expect(publicPacket.generatedFrom.pendingReviewerInvitations.roles.some((role: { role: string; activeLinks: number; lastViewedAt?: string; latestExpiresAt?: string }) => role.role === "startup-founder" && role.activeLinks > 0 && Boolean(role.lastViewedAt) && Boolean(role.latestExpiresAt))).toBeTruthy();
+  expect(publicPacket.generatedFrom.pendingReviewerInvitations.roles.some((role: { role: string; activeLinks: number; latestExpiresAt?: string }) => role.role === "ciso-buyer" && role.activeLinks > 0 && Boolean(role.latestExpiresAt))).toBeTruthy();
+  expect(JSON.stringify(publicPacket.generatedFrom.pendingReviewerInvitations)).not.toContain("token");
+  expect(publicPacket.reviewLoop.pendingReviewerInvitations.activeLinks).toBe(publicPacket.generatedFrom.pendingReviewerInvitations.activeLinks);
   expect(publicPacket.reviewLoop.nextReviewerTargets.some((target: { role: string; status: string; externalSignals: number }) => target.role === "startup-founder" && target.status === "missing" && target.externalSignals === 0)).toBeTruthy();
   expect(publicPacket.reviewLoop.nextReviewerTargets.some((target: { role: string; requestedProof: string }) => target.role === "ciso-buyer" && target.requestedProof === "Send the external review link to this persona and capture their approval or concrete objection.")).toBeTruthy();
   expect(publicPacket.reviewLoop.humanValidationRequired).toContain("Confidential-compute attestation requires real CPU/GPU TEE hardware and attestation-gated key release before it can be claimed.");
