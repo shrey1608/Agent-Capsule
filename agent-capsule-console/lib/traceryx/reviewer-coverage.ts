@@ -38,27 +38,41 @@ export function summarizeReviewerCoverage(feedback: ReviewerFeedback[]) {
   };
 }
 
-export function buildNextReviewerTargets(reviewerCoverage: ReturnType<typeof summarizeReviewerCoverage>) {
+type PendingReviewerInvitations = {
+  roles: Array<{ role: ReviewerRole; activeLinks: number }>;
+};
+
+export function buildNextReviewerTargets(reviewerCoverage: ReturnType<typeof summarizeReviewerCoverage>, pendingReviewerInvitations?: PendingReviewerInvitations) {
+  const pendingByRole = new Map(pendingReviewerInvitations?.roles.map((role) => [role.role, role.activeLinks]) ?? []);
   return reviewerCoverage.roles
     .filter((role) => role.openObjections > 0 || role.external === 0)
     .map((role) => {
       const hasNoSignals = role.total === 0;
       const needsObjectionFollowUp = role.openObjections > 0;
+      const pendingExternalLinks = pendingByRole.get(role.role) ?? 0;
+      const hasPendingExternalInvite = pendingExternalLinks > 0;
       return {
         role: role.role,
         label: role.label,
-        status: needsObjectionFollowUp ? "needs-follow-up" : hasNoSignals ? "missing" : "needs-external-review",
-        priority: needsObjectionFollowUp || hasNoSignals ? "high" : "medium",
+        status: needsObjectionFollowUp ? "needs-follow-up" : hasPendingExternalInvite ? "awaiting-external-response" : hasNoSignals ? "missing" : "needs-external-review",
+        priority: needsObjectionFollowUp || (!hasPendingExternalInvite && hasNoSignals) ? "high" : "medium",
         totalSignals: role.total,
         externalSignals: role.external,
         openObjections: role.openObjections,
+        pendingExternalLinks,
         reason: needsObjectionFollowUp
           ? `${role.openObjections} open objection${role.openObjections === 1 ? "" : "s"} still need follow-up for this role.`
+          : hasPendingExternalInvite
+            ? hasNoSignals
+              ? `${role.label} has an active external review link but no response yet.`
+              : `${role.label} has dashboard feedback and an active external review link awaiting response.`
           : hasNoSignals
             ? `No ${role.label} signal has been recorded yet.`
             : `${role.label} has only dashboard feedback; invite an external reviewer for this role.`,
         requestedProof: needsObjectionFollowUp
           ? "Resolve the open objection, then ask this reviewer persona to inspect the updated packet."
+          : hasPendingExternalInvite
+            ? "Wait for the invited reviewer to approve or record concrete missing proof, or send another link if needed."
           : hasNoSignals
             ? "Invite this reviewer persona to inspect the safe packet and record an approval or concrete missing proof."
             : "Send the external review link to this persona and capture their approval or concrete objection."

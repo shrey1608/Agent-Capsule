@@ -96,6 +96,7 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(cisoTargetSharePayload.share.targetRole).toBe("ciso-buyer");
   await expect(page.getByLabel("Review persona")).toHaveValue("ciso-buyer");
   await expect(page.locator(`[data-share-id="${cisoTargetSharePayload.share.id}"]`).getByText("Target: CISO buyer")).toBeVisible();
+  await expect(page.locator('[data-dashboard-reviewer-target="ciso-buyer"]').getByText("awaiting external response", { exact: true })).toBeVisible();
   await expect(page.locator('[data-dashboard-target-share-status="ciso-buyer"]').getByText("1 active external link pending")).toBeVisible();
   await expect(page.locator('[data-dashboard-reviewer-target="ciso-buyer"]').getByRole("button", { name: "Create another link for CISO buyer" })).toBeVisible();
   await page.getByLabel("Review persona").selectOption("startup-founder");
@@ -119,6 +120,7 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(reviewerPacket.generatedFrom.pendingReviewerInvitations.activeLinks).toBe(1);
   expect(reviewerPacket.generatedFrom.pendingReviewerInvitations.roles.some((role: { role: string; activeLinks: number; latestExpiresAt?: string }) => role.role === "ciso-buyer" && role.activeLinks === 1 && Boolean(role.latestExpiresAt))).toBeTruthy();
   expect(reviewerPacket.reviewLoop.pendingReviewerInvitations.activeLinks).toBe(reviewerPacket.generatedFrom.pendingReviewerInvitations.activeLinks);
+  expect(reviewerPacket.reviewLoop.nextReviewerTargets.some((target: { role: string; status: string; pendingExternalLinks: number }) => target.role === "ciso-buyer" && target.status === "awaiting-external-response" && target.pendingExternalLinks === 1)).toBeTruthy();
   expect(reviewerPacket.generatedFrom.reviewerCoverage.missingExternalRoles).toContain("CISO buyer");
   expect(reviewerPacket.generatedFrom.reviewerCoverage.roles.some((role: { role: string; total: number; resolvedObjections: number; status: string }) => role.role === "ciso-buyer" && role.total > 0 && role.resolvedObjections > 0 && role.status === "covered")).toBeTruthy();
   expect(reviewerPacket.generatedFrom.scenarioCoverage.allowedRuns).toBeGreaterThan(0);
@@ -163,8 +165,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.locator('[data-reviewer-role="ciso-buyer"]').getByText("covered")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Review loop snapshot" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Reviewer targets" })).toBeVisible();
-  await expect(page.locator('[data-reviewer-target="startup-founder"]').getByText("missing", { exact: true })).toBeVisible();
-  await expect(page.locator('[data-reviewer-target="ciso-buyer"]').getByText("needs external review", { exact: true })).toBeVisible();
+  await expect(page.locator('[data-reviewer-target="startup-founder"]').getByText("awaiting external response", { exact: true })).toBeVisible();
+  await expect(page.locator('[data-reviewer-target="ciso-buyer"]').getByText("awaiting external response", { exact: true })).toBeVisible();
   await expect(page.locator('[data-reviewer-target-invitation="startup-founder"]').getByText("1 active external link pending")).toBeVisible();
   await expect(page.locator('[data-reviewer-target-invitation="ciso-buyer"]').getByText("1 active external link pending")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Resolved improvements" })).toBeVisible();
@@ -202,8 +204,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(publicPacket.generatedFrom.pendingReviewerInvitations.roles.some((role: { role: string; activeLinks: number; latestExpiresAt?: string }) => role.role === "ciso-buyer" && role.activeLinks > 0 && Boolean(role.latestExpiresAt))).toBeTruthy();
   expect(JSON.stringify(publicPacket.generatedFrom.pendingReviewerInvitations)).not.toContain("token");
   expect(publicPacket.reviewLoop.pendingReviewerInvitations.activeLinks).toBe(publicPacket.generatedFrom.pendingReviewerInvitations.activeLinks);
-  expect(publicPacket.reviewLoop.nextReviewerTargets.some((target: { role: string; status: string; externalSignals: number }) => target.role === "startup-founder" && target.status === "missing" && target.externalSignals === 0)).toBeTruthy();
-  expect(publicPacket.reviewLoop.nextReviewerTargets.some((target: { role: string; requestedProof: string }) => target.role === "ciso-buyer" && target.requestedProof === "Send the external review link to this persona and capture their approval or concrete objection.")).toBeTruthy();
+  expect(publicPacket.reviewLoop.nextReviewerTargets.some((target: { role: string; status: string; externalSignals: number; pendingExternalLinks: number }) => target.role === "startup-founder" && target.status === "awaiting-external-response" && target.externalSignals === 0 && target.pendingExternalLinks > 0)).toBeTruthy();
+  expect(publicPacket.reviewLoop.nextReviewerTargets.some((target: { role: string; status: string; requestedProof: string; pendingExternalLinks: number }) => target.role === "ciso-buyer" && target.status === "awaiting-external-response" && target.pendingExternalLinks > 0 && target.requestedProof === "Wait for the invited reviewer to approve or record concrete missing proof, or send another link if needed.")).toBeTruthy();
   expect(publicPacket.reviewLoop.humanValidationRequired).toContain("Confidential-compute attestation requires real CPU/GPU TEE hardware and attestation-gated key release before it can be claimed.");
   expect(publicPacket.reviewLoop.resolvedImprovements.some((item: { gapCategory: string; resolved: number; open: number; status: string; evidence: string }) => item.gapCategory === "compliance-mapping" && item.resolved > 0 && item.open === 0 && item.status === "resolved" && item.evidence.endsWith("no open objection remains."))).toBeTruthy();
   expect(publicPacket.reviewLoop.improvementLedger.some((item: { company?: string; objection?: string; blocker?: string; requestedProof: string; resolution: string; gapCategory?: string; status: string }) => item.company === undefined && item.objection === undefined && item.blocker === undefined && item.gapCategory === "compliance-mapping" && item.requestedProof === "Show a signed evidence packet and public verification URL." && item.resolution === resolution && item.status === "resolved")).toBeTruthy();

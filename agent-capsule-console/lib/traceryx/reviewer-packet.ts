@@ -222,7 +222,7 @@ function buildReviewLoopSnapshot(input: {
     resolvedImprovements: summarizeResolvedReviewerImprovements(input.missingProofThemes),
     improvementLedger: buildReviewerImprovementLedger(input.feedback, { includeReviewerDetail: input.includeFeedbackDetail }),
     pendingReviewerInvitations: input.pendingReviewerInvitations,
-    nextReviewerTargets: buildNextReviewerTargets(input.reviewerCoverage),
+    nextReviewerTargets: buildNextReviewerTargets(input.reviewerCoverage, input.pendingReviewerInvitations),
     nextActions: [...checklistActions, ...feedbackActions],
     humanValidationRequired: input.humanOnlyGaps
   };
