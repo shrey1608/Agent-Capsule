@@ -48,6 +48,14 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.getByText("At least one run proves a blocked boundary action.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Create external review link" })).toBeEnabled();
 
+  await page.getByLabel("Verdict", { exact: true }).selectOption("approve");
+  await expect(page.getByLabel("Approval note")).toBeVisible();
+  await expect(page.getByLabel("Evidence inspected")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save reviewer approval" })).toBeVisible();
+  await page.getByLabel("Verdict", { exact: true }).selectOption("blocked");
+  await expect(page.getByLabel("Blocker")).toBeVisible();
+  await expect(page.getByLabel("Requested proof")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save reviewer blocker" })).toBeVisible();
   await page.getByLabel("Company").fill(company);
   await page.getByLabel("Missing proof area").selectOption("compliance-mapping");
   await page.getByLabel("Blocker").fill("Need proof that blocked tool calls are persisted for security review.");
