@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 
 import { PublicReviewForm } from "@/components/traceryx/public-review-form";
 import { buildReviewerPacket } from "@/lib/traceryx/reviewer-packet";
-import { getReviewerShareByToken, recordReviewerShareView } from "@/lib/traceryx/store";
+import { publicReviewerReceipt } from "@/lib/traceryx/reviewer-share";
+import { getReviewerShareByToken, listReviewerFeedback, recordReviewerShareView } from "@/lib/traceryx/store";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,6 +20,10 @@ export default async function ExternalReviewPage({ params }: { params: Promise<{
     includeFeedbackDetail: false,
     includeEvidenceDownloadPath: false
   });
+  const existingReceipt = (await listReviewerFeedback(share.orgId))
+    .filter((item) => item.shareId === share.id)
+    .map(publicReviewerReceipt)
+    .at(0);
   const runs = packet.runs.slice(0, 4);
   return (
     <main className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-amber-50 p-5 text-slate-950">
@@ -116,7 +121,7 @@ export default async function ExternalReviewPage({ params }: { params: Promise<{
           <div className="rounded-lg border bg-white/85 p-5"><p className="font-mono text-xs font-semibold uppercase text-emerald-700">Controls</p><h2 className="mt-1 text-2xl font-semibold">What this packet can prove</h2><div className="mt-4 grid gap-3">{packet.reviewerChecklist.map((item) => <div className="flex gap-3 rounded-lg border p-3" key={item}><FileCheck2 className="mt-0.5 text-emerald-700" size={18} /><span className="text-sm text-slate-700">{item}</span></div>)}</div></div>
           <div className="rounded-lg border bg-white/85 p-5"><p className="font-mono text-xs font-semibold uppercase text-amber-700">Not claimed</p><h2 className="mt-1 text-2xl font-semibold">What still needs human proof</h2><div className="mt-4 grid gap-3">{packet.humanOnlyGaps.map((item) => <div className="rounded-lg border bg-amber-50 p-3 text-sm text-amber-900" key={item}>{item}</div>)}</div></div>
         </section>
-        <PublicReviewForm token={token} targetRole={share.targetRole} />
+        <PublicReviewForm token={token} targetRole={share.targetRole} initialReceipt={existingReceipt} />
       </section>
     </main>
   );

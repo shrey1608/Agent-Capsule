@@ -2,6 +2,18 @@ import { reviewerCoverageRoles } from "@/lib/traceryx/reviewer-coverage";
 import type { ReviewerFeedback, ReviewerShare } from "./types";
 
 export type PublicReviewerShare = Omit<ReviewerShare, "tokenHash">;
+export type PublicReviewerReceipt = {
+  role: ReviewerFeedback["role"];
+  targetRole?: ReviewerFeedback["role"];
+  company: string;
+  gapCategory?: ReviewerFeedback["gapCategory"];
+  priority: ReviewerFeedback["priority"];
+  verdict: NonNullable<ReviewerFeedback["verdict"]>;
+  readinessScore: number;
+  status: ReviewerFeedback["status"];
+  source: NonNullable<ReviewerFeedback["source"]>;
+  createdAt: string;
+};
 
 export function publicReviewerShare(share: ReviewerShare): PublicReviewerShare {
   return {
@@ -14,6 +26,21 @@ export function publicReviewerShare(share: ReviewerShare): PublicReviewerShare {
     expiresAt: share.expiresAt,
     lastViewedAt: share.lastViewedAt,
     disabledAt: share.disabledAt
+  };
+}
+
+export function publicReviewerReceipt(feedback: ReviewerFeedback): PublicReviewerReceipt {
+  return {
+    role: feedback.role,
+    company: feedback.company,
+    gapCategory: feedback.gapCategory,
+    targetRole: feedback.targetRole,
+    priority: feedback.priority,
+    verdict: feedback.verdict ?? "needs-changes",
+    readinessScore: feedback.readinessScore ?? 3,
+    status: feedback.status,
+    source: feedback.source ?? "external-review",
+    createdAt: feedback.createdAt
   };
 }
 

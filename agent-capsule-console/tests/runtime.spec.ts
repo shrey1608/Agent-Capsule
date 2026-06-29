@@ -241,6 +241,13 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(publicReviewReceipt.getByText("4/5")).toBeVisible();
   await expect(publicReviewReceipt.getByText("external review")).toBeVisible();
   await expect(page.getByRole("button", { name: "Feedback submitted" })).toBeDisabled();
+  await page.reload();
+  await expect(page.getByText("Feedback already recorded for this review link.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Feedback submitted" })).toBeDisabled();
+  const reloadedPublicReviewReceipt = page.locator("[data-public-review-receipt]");
+  await expect(reloadedPublicReviewReceipt.getByText(externalCompany)).toBeVisible();
+  await expect(reloadedPublicReviewReceipt.getByText("approve")).toBeVisible();
+  await expect(reloadedPublicReviewReceipt.getByText("4/5")).toBeVisible();
   const duplicateFeedbackResponse = await page.request.post(`/api/traceryx/reviewer-share/${externalReviewToken}/feedback`, {
     data: {
       role: "procurement",
@@ -385,6 +392,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(externalFeedbackCard.getByText("Target: Startup founder")).toBeVisible();
   const createdShareAfterReload = page.locator(`[data-share-id="${createdShareId}"]`);
   await expect(createdShareAfterReload).toBeVisible();
+  await expect(createdShareAfterReload.getByText("Responded")).toBeVisible();
+  await expect(createdShareAfterReload.locator(`[data-dashboard-share-response="${createdShareId}"]`).getByText(`Response recorded by ${externalCompany} - approve - 4/5`)).toBeVisible();
   const disableShareResponsePromise = page.waitForResponse((response) => response.url().includes("/api/traceryx/reviewer-share") && response.request().method() === "PATCH");
   await createdShareAfterReload.getByRole("button", { name: "Disable review link" }).click();
   const disableShareResponse = await disableShareResponsePromise;

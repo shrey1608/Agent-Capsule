@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 
 import { parseReviewerFeedbackInput } from "@/lib/traceryx/reviewer-feedback-input";
+import { publicReviewerReceipt } from "@/lib/traceryx/reviewer-share";
 import { ReviewerShareAlreadyRespondedError, saveExternalReviewerFeedback } from "@/lib/traceryx/store";
-import type { ReviewerFeedback } from "@/lib/traceryx/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,19 +23,4 @@ export async function POST(request: Request, context: { params: Promise<{ token:
       { status: 400 }
     );
   }
-}
-
-function publicReviewerReceipt(feedback: ReviewerFeedback) {
-  return {
-    role: feedback.role,
-    company: feedback.company,
-    gapCategory: feedback.gapCategory,
-    targetRole: feedback.targetRole,
-    priority: feedback.priority,
-    verdict: feedback.verdict ?? "needs-changes",
-    readinessScore: feedback.readinessScore ?? 3,
-    status: feedback.status,
-    source: feedback.source ?? "external-review",
-    createdAt: feedback.createdAt
-  };
 }

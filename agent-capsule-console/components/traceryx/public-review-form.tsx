@@ -5,22 +5,10 @@ import { useState } from "react";
 
 import { reviewerCoverageRoles } from "@/lib/traceryx/reviewer-coverage";
 import { reviewerGapCategories, reviewerGapCategoryLabel } from "@/lib/traceryx/reviewer-gaps";
+import type { PublicReviewerReceipt } from "@/lib/traceryx/reviewer-share";
 import type { ReviewerFeedback } from "@/lib/traceryx/types";
 
-type PublicReviewReceipt = {
-  role: ReviewerFeedback["role"];
-  targetRole?: ReviewerFeedback["role"];
-  company: string;
-  gapCategory?: ReviewerFeedback["gapCategory"];
-  priority: ReviewerFeedback["priority"];
-  verdict: NonNullable<ReviewerFeedback["verdict"]>;
-  readinessScore: number;
-  status: ReviewerFeedback["status"];
-  source: NonNullable<ReviewerFeedback["source"]>;
-  createdAt: string;
-};
-
-export function PublicReviewForm({ token, targetRole }: { token: string; targetRole?: ReviewerFeedback["role"] }) {
+export function PublicReviewForm({ token, targetRole, initialReceipt }: { token: string; targetRole?: ReviewerFeedback["role"]; initialReceipt?: PublicReviewerReceipt }) {
   const [form, setForm] = useState<{
     role: ReviewerFeedback["role"];
     company: string;
@@ -40,9 +28,9 @@ export function PublicReviewForm({ token, targetRole }: { token: string; targetR
     verdict: "needs-changes",
     readinessScore: 3
   });
-  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">(initialReceipt ? "saved" : "idle");
   const [error, setError] = useState("");
-  const [receipt, setReceipt] = useState<PublicReviewReceipt | null>(null);
+  const [receipt, setReceipt] = useState<PublicReviewerReceipt | null>(initialReceipt ?? null);
   const isApproval = form.verdict === "approve";
   const isRoleLocked = Boolean(targetRole);
 
@@ -55,7 +43,7 @@ export function PublicReviewForm({ token, targetRole }: { token: string; targetR
       headers: { "content-type": "application/json" },
       body: JSON.stringify(form)
     });
-    const payload = (await response.json()) as { receipt?: PublicReviewReceipt; error?: string };
+    const payload = (await response.json()) as { receipt?: PublicReviewerReceipt; error?: string };
     if (!response.ok) {
       setStatus("error");
       setError(payload.error ?? "Feedback submission failed.");
@@ -81,7 +69,7 @@ export function PublicReviewForm({ token, targetRole }: { token: string; targetR
         <label className="col-span-2 grid gap-1 text-sm font-semibold max-md:col-span-1">{isApproval ? "Approval note" : "Objection"}<textarea className="min-h-28 rounded-lg border p-2" placeholder={isApproval ? "Optional" : ""} value={form.blocker} onChange={(event) => setForm((current) => ({ ...current, blocker: event.target.value }))} /></label>
       </div>
       <button className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-slate-950 px-4 font-semibold text-white disabled:opacity-60" onClick={submit} disabled={status === "saving" || status === "saved"}><Send size={16} />{status === "saving" ? "Saving feedback" : status === "saved" ? "Feedback submitted" : "Submit feedback"}</button>
-      {status === "saved" ? <div className="mt-3 grid gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-900"><p>Feedback recorded. The product team can now see this review signal in the runtime workspace.</p>{receipt ? <div className="grid grid-cols-4 gap-2 rounded-lg border bg-white/75 p-3 text-sm max-lg:grid-cols-2 max-sm:grid-cols-1" data-public-review-receipt><ReceiptMetric label="Company" value={receipt.company} /><ReceiptMetric label="Role" value={formatReviewValue(receipt.role)} />{receipt.targetRole ? <ReceiptMetric label="Target role" value={formatReviewValue(receipt.targetRole)} /> : null}<ReceiptMetric label="Verdict" value={formatReviewValue(receipt.verdict)} /><ReceiptMetric label="Score" value={`${receipt.readinessScore}/5`} /><ReceiptMetric label="Area" value={reviewerGapCategoryLabel(receipt.gapCategory)} /><ReceiptMetric label="Priority" value={receipt.priority} /><ReceiptMetric label="Status" value={receipt.status} /><ReceiptMetric label="Source" value={formatReviewValue(receipt.source)} /></div> : null}</div> : null}
+      {status === "saved" ? <div className="mt-3 grid gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-900"><p>{initialReceipt ? "Feedback already recorded for this review link." : "Feedback recorded. The product team can now see this review signal in the runtime workspace."}</p>{receipt ? <div className="grid grid-cols-4 gap-2 rounded-lg border bg-white/75 p-3 text-sm max-lg:grid-cols-2 max-sm:grid-cols-1" data-public-review-receipt><ReceiptMetric label="Company" value={receipt.company} /><ReceiptMetric label="Role" value={formatReviewValue(receipt.role)} />{receipt.targetRole ? <ReceiptMetric label="Target role" value={formatReviewValue(receipt.targetRole)} /> : null}<ReceiptMetric label="Verdict" value={formatReviewValue(receipt.verdict)} /><ReceiptMetric label="Score" value={`${receipt.readinessScore}/5`} /><ReceiptMetric label="Area" value={reviewerGapCategoryLabel(receipt.gapCategory)} /><ReceiptMetric label="Priority" value={receipt.priority} /><ReceiptMetric label="Status" value={receipt.status} /><ReceiptMetric label="Source" value={formatReviewValue(receipt.source)} /></div> : null}</div> : null}
       {status === "error" ? <p className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">{error}</p> : null}
     </section>
   );
