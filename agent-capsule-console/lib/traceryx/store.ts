@@ -335,6 +335,7 @@ export async function saveExternalReviewerFeedback(token: string, input: {
     const share = data.reviewerShares.find((item) => item.tokenHash === sha256(token) && isReviewerShareActive(item));
     if (!share) return null;
     share.lastViewedAt = now();
+    const role = share.targetRole ?? input.role;
     const feedback: ReviewerFeedback = {
       id: id("fb"),
       orgId: share.orgId,
@@ -342,7 +343,7 @@ export async function saveExternalReviewerFeedback(token: string, input: {
       shareId: share.id,
       source: "external-review",
       targetRole: share.targetRole,
-      role: input.role,
+      role,
       company: input.company,
       gapCategory: input.gapCategory ?? "runtime-evidence",
       blocker: input.blocker,

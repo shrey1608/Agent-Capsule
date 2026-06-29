@@ -44,6 +44,7 @@ export function PublicReviewForm({ token, targetRole }: { token: string; targetR
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<PublicReviewReceipt | null>(null);
   const isApproval = form.verdict === "approve";
+  const isRoleLocked = Boolean(targetRole);
 
   async function submit() {
     setStatus("saving");
@@ -70,7 +71,7 @@ export function PublicReviewForm({ token, targetRole }: { token: string; targetR
       <p className="font-mono text-xs font-semibold uppercase text-emerald-700">Reviewer response</p>
       <h2 className="mt-1 text-2xl font-semibold">Share approval or objections.</h2>
       <div className="mt-4 grid grid-cols-2 gap-3 max-md:grid-cols-1">
-        <label className="grid gap-1 text-sm font-semibold">Reviewer role<select className="h-10 rounded-lg border px-2" value={form.role} onChange={(event) => setForm((current) => ({ ...current, role: event.target.value as ReviewerFeedback["role"] }))}>{reviewerCoverageRoles.map((role) => <option key={role.role} value={role.role}>{role.label}</option>)}</select></label>
+        <label className="grid gap-1 text-sm font-semibold">Reviewer role<select className="h-10 rounded-lg border px-2 disabled:bg-slate-100 disabled:text-slate-600" disabled={isRoleLocked} value={form.role} onChange={(event) => setForm((current) => ({ ...current, role: event.target.value as ReviewerFeedback["role"] }))}>{reviewerCoverageRoles.map((role) => <option key={role.role} value={role.role}>{role.label}</option>)}</select></label>
         <label className="grid gap-1 text-sm font-semibold">Company<input className="h-10 rounded-lg border px-2" value={form.company} onChange={(event) => setForm((current) => ({ ...current, company: event.target.value }))} /></label>
         <label className="grid gap-1 text-sm font-semibold">{isApproval ? "Evidence area" : "Missing proof area"}<select className="h-10 rounded-lg border px-2" value={form.gapCategory} onChange={(event) => setForm((current) => ({ ...current, gapCategory: event.target.value as NonNullable<ReviewerFeedback["gapCategory"]> }))}>{reviewerGapCategories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}</select></label>
         {isApproval ? null : <label className="grid gap-1 text-sm font-semibold">Objection priority<select className="h-10 rounded-lg border px-2" value={form.priority} onChange={(event) => setForm((current) => ({ ...current, priority: event.target.value as ReviewerFeedback["priority"] }))}><option value="critical">critical</option><option value="high">high</option><option value="medium">medium</option></select></label>}
