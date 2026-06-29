@@ -65,6 +65,7 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(saveFeedbackPayload.feedback.readinessScore).toBe(2);
   const savedFeedback = page.locator(`[data-feedback-id="${saveFeedbackPayload.feedback.id}"]`);
   await expect(savedFeedback.getByText(company)).toBeVisible();
+  await expect(savedFeedback.getByText("Source: dashboard")).toBeVisible();
   await savedFeedback.getByPlaceholder("Resolution note").fill(resolution);
   await savedFeedback.getByRole("button", { name: "Mark resolved" }).click();
   await expect(savedFeedback.getByText(`Resolution: ${resolution}`)).toBeVisible();
@@ -245,6 +246,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.locator('[data-dashboard-reviewer-target="startup-founder"]')).toHaveCount(0);
   await expect(page.locator('[data-dashboard-reviewer-target="procurement"]').getByText("needs external review", { exact: true })).toBeVisible();
   await expect(page.locator('[data-dashboard-resolved-improvement="confidential-compute"]').getByText("1 resolved / 0 open")).toBeVisible();
+  const externalFeedbackCard = page.locator("[data-feedback-id]").filter({ hasText: externalCompany });
+  await expect(externalFeedbackCard.getByText("Source: external review")).toBeVisible();
   const createdShareAfterReload = page.locator(`[data-share-id="${createdShareId}"]`);
   await expect(createdShareAfterReload).toBeVisible();
   const disableShareResponsePromise = page.waitForResponse((response) => response.url().includes("/api/traceryx/reviewer-share") && response.request().method() === "PATCH");
