@@ -150,19 +150,20 @@ export function RuntimeDashboard({
     setFeedbackForm((current) => ({ ...current, blocker: "", requestedProof: "" }));
   }
 
-  async function createExternalReviewLink() {
+  async function createExternalReviewLink(targetRole = shareTargetRole) {
     if (!externalReviewReady) {
       setError("Clear the external review launch checklist before creating an external review link.");
       return;
     }
+    setShareTargetRole(targetRole);
     setCreatingShare(true);
     setError("");
     const response = await fetch("/api/traceryx/reviewer-share", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        label: `${reviewerRoleLabel(shareTargetRole)} review ${formatRuntimeDate(new Date().toISOString())}`,
-        targetRole: shareTargetRole,
+        label: `${reviewerRoleLabel(targetRole)} review ${formatRuntimeDate(new Date().toISOString())}`,
+        targetRole,
         expiresInDays: 14
       })
     });
@@ -287,7 +288,7 @@ export function RuntimeDashboard({
               </div>
               <div className="flex flex-wrap justify-end gap-2">
                 <label className="grid gap-1 text-xs font-semibold text-slate-500">Review persona<select className="h-10 rounded-lg border px-2 text-sm text-slate-950" value={shareTargetRole} onChange={(event) => setShareTargetRole(event.target.value as ReviewerFeedback["role"])}>{reviewerCoverageRoles.map((role) => <option key={role.role} value={role.role}>{role.label}</option>)}</select></label>
-                <button className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold disabled:opacity-60" onClick={createExternalReviewLink} disabled={!hydrated || creatingShare || !externalReviewReady}><Link2 size={16} />{creatingShare ? "Creating link" : "Create external review link"}</button>
+                <button className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold disabled:opacity-60" onClick={() => createExternalReviewLink()} disabled={!hydrated || creatingShare || !externalReviewReady}><Link2 size={16} />{creatingShare ? "Creating link" : "Create external review link"}</button>
                 <a className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold" href="/api/traceryx/reviewer-packet"><ArrowDownToLine size={16} />Download reviewer packet</a>
                 <span className="inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-sm font-semibold"><ListChecks size={16} />{readiness.filter((item) => item.status === "ready").length}/{readiness.length} ready</span>
               </div>
@@ -306,7 +307,7 @@ export function RuntimeDashboard({
                   <span className="rounded-lg border px-3 py-2 text-sm font-semibold">{reviewerCoverage.externalCoveredRoles}/{reviewerCoverage.requiredRoles} external roles covered</span>
                 </div>
               </div>
-              {reviewerTargets.length ? <div className="grid grid-cols-3 gap-3 max-lg:grid-cols-1">{reviewerTargets.map((target) => <article className="rounded-lg border p-4" data-dashboard-reviewer-target={target.role} key={target.role}><div className="flex flex-wrap items-center justify-between gap-2"><strong>{target.label}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{formatReviewerStatus(target.status)}</span></div><p className="mt-2 text-sm text-slate-700">{target.reason}</p><small className="text-slate-500">{target.requestedProof}</small></article>)}</div> : <p className="rounded-lg border border-dashed p-4 text-slate-500">All required reviewer roles have external signals and no open objections.</p>}
+              {reviewerTargets.length ? <div className="grid grid-cols-3 gap-3 max-lg:grid-cols-1">{reviewerTargets.map((target) => <article className="rounded-lg border p-4" data-dashboard-reviewer-target={target.role} key={target.role}><div className="flex flex-wrap items-center justify-between gap-2"><strong>{target.label}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{formatReviewerStatus(target.status)}</span></div><p className="mt-2 text-sm text-slate-700">{target.reason}</p><small className="text-slate-500">{target.requestedProof}</small><button className="mt-3 inline-flex h-9 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold disabled:opacity-60" onClick={() => createExternalReviewLink(target.role)} disabled={!hydrated || creatingShare || !externalReviewReady || target.openObjections > 0}><Link2 size={15} />Create link for {target.label}</button></article>)}</div> : <p className="rounded-lg border border-dashed p-4 text-slate-500">All required reviewer roles have external signals and no open objections.</p>}
             </div>
             <div className="mt-4 grid gap-3">
               <h3 className="text-lg font-semibold">Missing proof themes</h3>

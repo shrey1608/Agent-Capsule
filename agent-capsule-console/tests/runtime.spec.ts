@@ -88,6 +88,15 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.getByRole("heading", { name: "Improvement ledger" })).toBeVisible();
   await expect(page.locator(`[data-dashboard-improvement="${saveFeedbackPayload.feedback.id}"]`).getByText(resolution)).toBeVisible();
   await expect(page.locator(`[data-dashboard-improvement="${saveFeedbackPayload.feedback.id}"]`).getByText("Objection: Need proof that blocked tool calls are persisted for security review.")).toBeVisible();
+  const cisoTargetShareResponsePromise = page.waitForResponse((response) => response.url().includes("/api/traceryx/reviewer-share") && response.request().method() === "POST");
+  await page.locator('[data-dashboard-reviewer-target="ciso-buyer"]').getByRole("button", { name: "Create link for CISO buyer" }).click();
+  const cisoTargetShareResponse = await cisoTargetShareResponsePromise;
+  expect(cisoTargetShareResponse.ok()).toBeTruthy();
+  const cisoTargetSharePayload = await cisoTargetShareResponse.json();
+  expect(cisoTargetSharePayload.share.targetRole).toBe("ciso-buyer");
+  await expect(page.getByLabel("Review persona")).toHaveValue("ciso-buyer");
+  await expect(page.locator(`[data-share-id="${cisoTargetSharePayload.share.id}"]`).getByText("Target: CISO buyer")).toBeVisible();
+  await page.getByLabel("Review persona").selectOption("startup-founder");
   await expect(page.getByLabel("Review persona")).toHaveValue("startup-founder");
   await expect(page.getByRole("link", { name: "Download reviewer packet" })).toBeVisible();
   const reviewerPacketResponse = await page.request.get("/api/traceryx/reviewer-packet");
