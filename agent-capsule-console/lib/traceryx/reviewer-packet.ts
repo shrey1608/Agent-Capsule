@@ -114,6 +114,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
           role: item.role,
           company: item.company,
           gapCategory: item.gapCategory,
+          objection: item.blocker,
           blocker: item.blocker,
           requestedProof: item.requestedProof,
           priority: item.priority,

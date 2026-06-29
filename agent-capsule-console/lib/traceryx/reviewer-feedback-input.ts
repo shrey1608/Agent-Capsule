@@ -16,7 +16,7 @@ const reviewerFeedbackInputSchema = z.object({
   if (input.blocker.length < 8) {
     context.addIssue({
       code: "custom",
-      message: "Describe the blocker before submitting an objection.",
+      message: "Describe the objection before submitting it.",
       path: ["blocker"]
     });
   }
