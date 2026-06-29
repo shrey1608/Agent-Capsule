@@ -136,6 +136,34 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(packetAfterExternalFeedback.generatedFrom.missingProofThemes.some((theme: { category: string; total: number; open: number }) => theme.category === "integration-deployment" && theme.total > 0 && theme.open > 0)).toBeTruthy();
   expect(packetAfterExternalFeedback.reviewLoop.openFeedback).toBeGreaterThan(0);
   expect(packetAfterExternalFeedback.reviewerFeedback.some((item: { company: string; source?: string; gapCategory?: string; verdict?: string; readinessScore?: number }) => item.company === externalCompany && item.source === "external-review" && item.gapCategory === "integration-deployment" && item.verdict === "approve" && item.readinessScore === 4)).toBeTruthy();
+  const approvedFeedbackShareResponse = await page.request.post("/api/traceryx/reviewer-share");
+  expect(approvedFeedbackShareResponse.ok()).toBeTruthy();
+  const highNeedsChangesResponse = await page.request.post("/api/traceryx/reviewer-feedback", {
+    data: {
+      role: "startup-founder",
+      company: `Startup Review ${testInfo.project.name}-${Date.now()}`,
+      gapCategory: "integration-deployment",
+      blocker: "Need a clearer VPC sidecar deployment path before sending another review round.",
+      requestedProof: "Show deployment controls and observability integration details.",
+      priority: "high",
+      verdict: "needs-changes",
+      readinessScore: 2
+    }
+  });
+  expect(highNeedsChangesResponse.ok()).toBeTruthy();
+  const highNeedsChangesPayload = await highNeedsChangesResponse.json();
+  const blockedByHighFeedbackResponse = await page.request.post("/api/traceryx/reviewer-share");
+  expect(blockedByHighFeedbackResponse.status()).toBe(409);
+  const blockedByHighFeedbackPayload = await blockedByHighFeedbackResponse.json();
+  expect(blockedByHighFeedbackPayload.checklist.some((item: { id: string; status: string }) => item.id === "substantive-objections" && item.status === "missing")).toBeTruthy();
+  const resolvedHighFeedbackResponse = await page.request.patch("/api/traceryx/reviewer-feedback", {
+    data: {
+      id: highNeedsChangesPayload.feedback.id,
+      status: "resolved",
+      resolution: "Added deployment controls to the reviewer packet and marked remaining environment proof as human-only."
+    }
+  });
+  expect(resolvedHighFeedbackResponse.ok()).toBeTruthy();
   const criticalFeedbackResponse = await page.request.post("/api/traceryx/reviewer-feedback", {
     data: {
       role: "procurement",
@@ -157,7 +185,7 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   const blockedShareResponse = await page.request.post("/api/traceryx/reviewer-share");
   expect(blockedShareResponse.status()).toBe(409);
   const blockedSharePayload = await blockedShareResponse.json();
-  expect(blockedSharePayload.checklist.some((item: { id: string; status: string }) => item.id === "critical-blockers" && item.status === "missing")).toBeTruthy();
+  expect(blockedSharePayload.checklist.some((item: { id: string; status: string }) => item.id === "substantive-objections" && item.status === "missing")).toBeTruthy();
   const packetWithCriticalFeedback = await (await page.request.get("/api/traceryx/reviewer-packet")).json();
   expect(packetWithCriticalFeedback.reviewLoop.status).toBe("blocked-by-reviewer-feedback");
   expect(packetWithCriticalFeedback.reviewLoop.readyForNextExternalReview).toBe(false);

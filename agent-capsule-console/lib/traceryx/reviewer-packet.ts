@@ -166,7 +166,7 @@ function buildReviewLoopSnapshot(input: {
     .map((item) => ({
       type: "launch-checklist" as const,
       label: item.label,
-      priority: item.id === "critical-blockers" ? "critical" : "high",
+      priority: "high",
       requestedProof: item.detail
     }));
   const feedbackActions = input.includeFeedbackDetail

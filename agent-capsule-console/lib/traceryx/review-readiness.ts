@@ -25,13 +25,16 @@ export function summarizeScenarioCoverage(runs: RuntimeRun[]) {
   };
 }
 
-function unresolvedCriticalFeedback(feedback: ReviewerFeedback[]) {
-  return feedback.filter((item) => item.status !== "resolved" && (item.priority === "critical" || item.verdict === "blocked"));
+function unresolvedSubstantiveFeedback(feedback: ReviewerFeedback[]) {
+  return feedback.filter((item) => {
+    if (item.status === "resolved" || item.verdict === "approve") return false;
+    return item.verdict === "blocked" || item.priority === "critical" || item.priority === "high";
+  });
 }
 
 export function buildReviewLaunchChecklist(runs: RuntimeRun[], evidencePackets: EvidencePacket[], reviewerFeedback: ReviewerFeedback[] = []) {
   const coverage = summarizeScenarioCoverage(runs);
-  const criticalFeedback = unresolvedCriticalFeedback(reviewerFeedback);
+  const substantiveFeedback = unresolvedSubstantiveFeedback(reviewerFeedback);
   return [
     {
       id: "allowed-run",
@@ -58,12 +61,12 @@ export function buildReviewLaunchChecklist(runs: RuntimeRun[], evidencePackets: 
         : "Generate a signed packet from a protected run."
     },
     {
-      id: "critical-blockers",
-      label: "Critical blockers",
-      status: criticalFeedback.length === 0 ? "ready" : "missing",
-      detail: criticalFeedback.length === 0
-        ? "No unresolved critical or blocked reviewer verdicts are open."
-        : `${criticalFeedback.length} critical or blocked reviewer objection(s) must be resolved before another external review send.`
+      id: "substantive-objections",
+      label: "Substantive objections",
+      status: substantiveFeedback.length === 0 ? "ready" : "missing",
+      detail: substantiveFeedback.length === 0
+        ? "No unresolved high-priority, critical, or blocked reviewer objections are open."
+        : `${substantiveFeedback.length} substantive reviewer objection(s) must be resolved before another external review send.`
     }
   ] as const;
 }
