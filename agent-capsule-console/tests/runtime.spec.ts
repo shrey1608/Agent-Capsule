@@ -99,6 +99,12 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.getByText("Allowed run").first()).toBeVisible();
   await expect(page.getByText("Containment run").first()).toBeVisible();
   await expect(page.getByText("Compliance mapping").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Runtime proof reviewers can inspect" })).toBeVisible();
+  await expect(page.getByRole("img", { name: /External review lineage graph/ }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Egress ledger" }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Boundary decisions" }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Control mapping" }).first()).toBeVisible();
+  await expect(page.getByText("payments.traceryx.local", { exact: true }).first()).toBeVisible();
   const externalCompany = `Outside Buyer ${testInfo.project.name}-${Date.now()}`;
   await page.getByLabel("Company").fill(externalCompany);
   await page.getByLabel("Missing proof area").selectOption("integration-deployment");

@@ -8,6 +8,8 @@ import { getReviewerShareByToken, recordReviewerShareView } from "@/lib/traceryx
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+type ReviewerRun = Awaited<ReturnType<typeof buildReviewerPacket>>["runs"][number];
+
 export default async function ExternalReviewPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const share = await getReviewerShareByToken(token);
@@ -51,6 +53,13 @@ export default async function ExternalReviewPage({ params }: { params: Promise<{
             {packet.generatedFrom.missingProofThemes.length ? <div className="grid grid-cols-3 gap-3 max-lg:grid-cols-1">{packet.generatedFrom.missingProofThemes.map((theme) => <article className="rounded-lg border p-3" data-gap-category={theme.category} key={theme.category}><strong>{theme.label}</strong><p className={theme.open ? "text-amber-700" : "text-emerald-700"}>{theme.open} open / {theme.total} total</p><small className="text-slate-500">{theme.proofPrompt}</small></article>)}</div> : <p className="rounded-lg border border-dashed p-4 text-slate-500">No missing proof themes have been captured yet.</p>}
           </div>
         </div>
+        <section className="rounded-lg border bg-white/85 p-5">
+          <p className="font-mono text-xs font-semibold uppercase text-emerald-700">Evidence drill-down</p>
+          <h2 className="mt-1 text-2xl font-semibold">Runtime proof reviewers can inspect</h2>
+          <div className="mt-4 grid gap-4">
+            {runs.length ? runs.map((run) => <RunEvidence key={run.id} run={run} />) : <p className="rounded-lg border border-dashed p-4 text-slate-500">No persisted runtime evidence is available yet.</p>}
+          </div>
+        </section>
         <section className="grid grid-cols-2 gap-4 max-lg:grid-cols-1">
           <div className="rounded-lg border bg-white/85 p-5"><p className="font-mono text-xs font-semibold uppercase text-emerald-700">Controls</p><h2 className="mt-1 text-2xl font-semibold">What this packet can prove</h2><div className="mt-4 grid gap-3">{packet.reviewerChecklist.map((item) => <div className="flex gap-3 rounded-lg border p-3" key={item}><FileCheck2 className="mt-0.5 text-emerald-700" size={18} /><span className="text-sm text-slate-700">{item}</span></div>)}</div></div>
           <div className="rounded-lg border bg-white/85 p-5"><p className="font-mono text-xs font-semibold uppercase text-amber-700">Not claimed</p><h2 className="mt-1 text-2xl font-semibold">What still needs human proof</h2><div className="mt-4 grid gap-3">{packet.humanOnlyGaps.map((item) => <div className="rounded-lg border bg-amber-50 p-3 text-sm text-amber-900" key={item}>{item}</div>)}</div></div>
@@ -63,6 +72,50 @@ export default async function ExternalReviewPage({ params }: { params: Promise<{
 
 function Metric({ label, value }: { label: string; value: string }) {
   return <div className="grid min-h-24 content-between rounded-lg border bg-white/85 p-4"><span className="text-xs font-semibold uppercase text-slate-500">{label}</span><strong className="text-3xl">{value}</strong></div>;
+}
+
+function RunEvidence({ run }: { run: ReviewerRun }) {
+  return (
+    <article className="grid gap-4 rounded-lg border p-4" data-review-run-id={run.id}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <strong>{run.agentName}</strong>
+          <p className="mt-1 text-sm text-slate-600">{run.summary}</p>
+          <p className="mt-1 text-xs text-slate-500">{run.scenarioId} - {run.toolCallCount} tool calls - {run.spanCount} OTel spans</p>
+        </div>
+        <span className={`rounded-lg border px-3 py-2 text-xs font-semibold ${run.status === "blocked" ? "text-red-700" : "text-emerald-700"}`}>{run.status}</span>
+      </div>
+      <SafeLineage run={run} />
+      <div className="grid grid-cols-3 gap-3 max-lg:grid-cols-1">
+        <div>
+          <h3 className="mb-2 text-sm font-semibold uppercase text-slate-500">Egress ledger</h3>
+          <div className="grid gap-2">{run.egressLedger.length ? run.egressLedger.map((entry) => <div className="rounded-lg border p-3" key={`${run.id}-${entry.destination}-${entry.disposition}`}><div className="flex items-center justify-between gap-2"><strong className="text-sm">{entry.destination}</strong><span className={entry.allowed ? "text-xs font-semibold text-emerald-700" : "text-xs font-semibold text-red-700"}>{entry.allowed ? "allowed" : "blocked"}</span></div><p className="mt-1 text-xs text-slate-600">{entry.dataClasses.join(" / ")} - {entry.disposition} - {entry.count} event</p><small className="text-slate-500">{entry.reason}</small></div>) : <p className="rounded-lg border border-dashed p-3 text-sm text-slate-500">No egress recorded.</p>}</div>
+        </div>
+        <div>
+          <h3 className="mb-2 text-sm font-semibold uppercase text-slate-500">Boundary decisions</h3>
+          <div className="grid gap-2">{run.policyDecisions.length ? run.policyDecisions.map((decision) => <div className="rounded-lg border p-3" key={decision.id}><div className="flex items-center justify-between gap-2"><strong className="text-sm">{decision.toolName}</strong><span className={decision.allowed ? "text-xs font-semibold text-emerald-700" : "text-xs font-semibold text-red-700"}>{decision.action}</span></div><p className="mt-1 text-xs text-slate-600">{decision.destination}</p><small className="text-slate-500">{decision.reason}</small></div>) : <p className="rounded-lg border border-dashed p-3 text-sm text-slate-500">No policy decisions recorded.</p>}</div>
+        </div>
+        <div>
+          <h3 className="mb-2 text-sm font-semibold uppercase text-slate-500">Control mapping</h3>
+          <div className="grid gap-2">{run.controls.length ? run.controls.map((control) => <div className="rounded-lg border p-3" key={`${run.id}-${control.framework}-${control.control}`}><div className="flex items-center justify-between gap-2"><strong className="text-sm">{control.framework}</strong><span className={control.status === "pass" ? "text-xs font-semibold text-emerald-700" : "text-xs font-semibold text-amber-700"}>{control.status}</span></div><p className="mt-1 text-xs text-slate-600">{control.control}</p><small className="text-slate-500">{control.evidence}</small></div>) : <p className="rounded-lg border border-dashed p-3 text-sm text-slate-500">No controls recorded.</p>}</div>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function SafeLineage({ run }: { run: ReviewerRun }) {
+  const labels = new Map(run.lineage.nodes.map((node) => [node.id, node.label]));
+  if (!run.lineage.edges.length) return <p className="rounded-lg border border-dashed p-3 text-sm text-slate-500">No lineage edges recorded.</p>;
+  return (
+    <div className="grid gap-2 rounded-lg border bg-white p-3" role="img" aria-label={`External review lineage graph for ${run.id}`}>
+      {run.lineage.edges.map((edge) => <div className="grid min-h-14 grid-cols-[1fr_.8fr_1fr] items-center gap-2 max-md:grid-cols-1" key={edge.id}><LineageNode label={labels.get(edge.from) ?? edge.from} /><div className="grid min-h-12 place-items-center rounded-lg border bg-slate-50 px-3 text-center"><span className="text-xs font-semibold text-slate-700">{edge.dataClasses.join(" / ")}</span><strong className={`text-xs uppercase ${edge.disposition === "blocked" ? "text-red-700" : edge.disposition === "hashed" ? "text-blue-700" : "text-emerald-700"}`}>{edge.disposition}</strong></div><LineageNode label={labels.get(edge.to) ?? edge.to} blocked={edge.disposition === "blocked"} /></div>)}
+    </div>
+  );
+}
+
+function LineageNode({ label, blocked }: { label: string; blocked?: boolean }) {
+  return <div className={`grid min-h-12 place-items-center overflow-hidden rounded-lg border px-3 text-center text-sm font-semibold ${blocked ? "bg-red-50 text-red-700" : "bg-white"}`}>{label}</div>;
 }
 
 function formatDate(value: string) {
