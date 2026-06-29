@@ -172,6 +172,13 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(publicPacketResponse.headers()["content-disposition"] ?? "").toContain("traceryx-public-review-packet-");
   const publicPacket = await publicPacketResponse.json();
   expect(publicPacket.schema).toBe("traceryx.reviewer_packet.v1");
+  expect(publicPacket.shareContext).toMatchObject({
+    shareId: createdShareId,
+    label: createSharePayload.share.label,
+    targetRole: "startup-founder",
+    generatedFor: "external-review-link"
+  });
+  expect(publicPacket.shareContext.tokenHash).toBeUndefined();
   expect(publicPacket.reviewerFeedback).toEqual([]);
   expect(publicPacket.generatedFrom.reviewerCoverage.missingRoles).toContain("Startup founder");
   expect(publicPacket.reviewLoop.nextReviewerTargets.some((target: { role: string; status: string; externalSignals: number }) => target.role === "startup-founder" && target.status === "missing" && target.externalSignals === 0)).toBeTruthy();

@@ -15,7 +15,14 @@ export async function GET(_request: Request, context: { params: Promise<{ token:
     includeFeedbackDetail: false,
     includeEvidenceDownloadPath: false
   });
-  return new NextResponse(JSON.stringify(packet, null, 2), {
+  const shareContext = {
+    shareId: share.id,
+    label: share.label,
+    targetRole: share.targetRole,
+    expiresAt: share.expiresAt,
+    generatedFor: "external-review-link" as const
+  };
+  return new NextResponse(JSON.stringify({ ...packet, shareContext }, null, 2), {
     headers: {
       "content-type": "application/json; charset=utf-8",
       "content-disposition": `attachment; filename="traceryx-public-review-packet-${share.id}.json"`
