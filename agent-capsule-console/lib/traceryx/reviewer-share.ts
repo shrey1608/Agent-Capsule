@@ -1,5 +1,5 @@
 import { reviewerCoverageRoles } from "@/lib/traceryx/reviewer-coverage";
-import type { ReviewerShare } from "./types";
+import type { ReviewerFeedback, ReviewerShare } from "./types";
 
 export type PublicReviewerShare = Omit<ReviewerShare, "tokenHash">;
 
@@ -17,11 +17,15 @@ export function publicReviewerShare(share: ReviewerShare): PublicReviewerShare {
   };
 }
 
-export function summarizePendingReviewerShares(shares: Array<Pick<ReviewerShare, "targetRole" | "disabledAt" | "expiresAt" | "lastViewedAt">>) {
+export function summarizePendingReviewerShares(
+  shares: Array<Pick<ReviewerShare, "id" | "targetRole" | "disabledAt" | "expiresAt" | "lastViewedAt">>,
+  feedback: Array<Pick<ReviewerFeedback, "shareId">> = []
+) {
   const nowMs = Date.now();
+  const respondedShareIds = new Set(feedback.map((item) => item.shareId).filter((shareId): shareId is string => Boolean(shareId)));
   const pendingByRole = new Map<NonNullable<ReviewerShare["targetRole"]>, { activeLinks: number; lastViewedAt?: string; latestExpiresAt?: string }>();
   shares.forEach((share) => {
-    if (!share.targetRole || share.disabledAt || Date.parse(share.expiresAt) <= nowMs) return;
+    if (!share.targetRole || share.disabledAt || respondedShareIds.has(share.id) || Date.parse(share.expiresAt) <= nowMs) return;
     const current = pendingByRole.get(share.targetRole) ?? { activeLinks: 0 };
     const lastViewedAt = [current.lastViewedAt, share.lastViewedAt].filter((value): value is string => Boolean(value)).sort().at(-1);
     const latestExpiresAt = [current.latestExpiresAt, share.expiresAt].filter((value): value is string => Boolean(value)).sort().at(-1);

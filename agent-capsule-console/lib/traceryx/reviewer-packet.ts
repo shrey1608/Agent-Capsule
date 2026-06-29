@@ -30,7 +30,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
   const openReviewerObjections = reviewerFeedback.filter(isOpenReviewerObjection);
   const missingProofThemes = summarizeReviewerGapThemes(reviewerFeedback);
   const reviewerCoverage = summarizeReviewerCoverage(reviewerFeedback);
-  const pendingReviewerInvitations = summarizePendingReviewerShares(reviewerShares);
+  const pendingReviewerInvitations = summarizePendingReviewerShares(reviewerShares, reviewerFeedback);
   const scenarioCoverage = summarizeScenarioCoverage(runs);
   const launchChecklist = buildReviewLaunchChecklist(runs, evidencePackets, reviewerFeedback);
   const humanOnlyGaps = [

@@ -82,7 +82,7 @@ export function RuntimeDashboard({
   const resolvedImprovements = useMemo(() => summarizeResolvedReviewerImprovements(missingProofThemes), [missingProofThemes]);
   const improvementLedger = useMemo(() => buildReviewerImprovementLedger(feedback, { includeReviewerDetail: true }), [feedback]);
   const reviewerCoverage = useMemo(() => summarizeReviewerCoverage(feedback), [feedback]);
-  const pendingReviewerInvitations = useMemo(() => summarizePendingReviewerShares(shares), [shares]);
+  const pendingReviewerInvitations = useMemo(() => summarizePendingReviewerShares(shares, feedback), [shares, feedback]);
   const reviewerTargets = useMemo(() => buildNextReviewerTargets(reviewerCoverage, pendingReviewerInvitations), [reviewerCoverage, pendingReviewerInvitations]);
   const pendingSharesByRole = useMemo(() => new Map(pendingReviewerInvitations.roles.map((share) => [share.role, share])), [pendingReviewerInvitations]);
   const externalReviewReady = launchChecklist.every((item) => item.status === "ready");
