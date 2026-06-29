@@ -62,7 +62,7 @@ export default async function ExternalReviewPage({ params }: { params: Promise<{
           <div className="mt-4 grid grid-cols-4 gap-3 max-lg:grid-cols-2 max-sm:grid-cols-1">
             <Metric label="Loop status" value={formatLoopStatus(packet.reviewLoop.status)} />
             <Metric label="Ready to send" value={packet.reviewLoop.readyForNextExternalReview ? "yes" : "no"} />
-            <Metric label="Open feedback" value={String(packet.reviewLoop.openFeedback)} />
+            <Metric label="Open objections" value={String(packet.reviewLoop.openFeedback)} />
             <Metric label="Critical open" value={String(packet.reviewLoop.criticalOpenFeedback)} />
           </div>
           <div className="mt-4 grid grid-cols-3 gap-3 max-lg:grid-cols-1">

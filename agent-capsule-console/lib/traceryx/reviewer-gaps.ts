@@ -54,6 +54,14 @@ type ReviewerGapThemeFeedback = {
   verdict?: "approve" | "needs-changes" | "blocked";
 };
 
+export function isReviewerObjection(feedback: { verdict?: "approve" | "needs-changes" | "blocked" }) {
+  return feedback.verdict !== "approve";
+}
+
+export function isOpenReviewerObjection(feedback: { status: "open" | "triaged" | "resolved"; verdict?: "approve" | "needs-changes" | "blocked" }) {
+  return feedback.status !== "resolved" && isReviewerObjection(feedback);
+}
+
 export function reviewerGapCategoryLabel(category?: ReviewerGapCategory) {
   return reviewerGapCategories.find((item) => item.id === category)?.label ?? "Unclassified";
 }
@@ -61,7 +69,7 @@ export function reviewerGapCategoryLabel(category?: ReviewerGapCategory) {
 export function summarizeReviewerGapThemes(feedback: ReviewerGapThemeFeedback[]) {
   return reviewerGapCategories
     .map((category) => {
-      const rows = feedback.filter((item) => item.gapCategory === category.id);
+      const rows = feedback.filter((item) => item.gapCategory === category.id && isReviewerObjection(item));
       return {
         category: category.id,
         label: category.label,

@@ -104,6 +104,7 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.getByRole("heading", { name: "Review loop snapshot" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Resolved improvements" })).toBeVisible();
   await expect(page.getByText("1 resolved / 0 open")).toBeVisible();
+  await expect(page.getByText("Open objections")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Human validation still required" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Runtime proof reviewers can inspect" })).toBeVisible();
   await expect(page.getByRole("img", { name: /External review lineage graph/ }).first()).toBeVisible();
@@ -133,8 +134,9 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.getByText("Feedback recorded.")).toBeVisible();
   const packetAfterExternalFeedback = await (await page.request.get("/api/traceryx/reviewer-packet")).json();
   expect(packetAfterExternalFeedback.generatedFrom.reviewerSignal.approvalCount).toBeGreaterThan(0);
-  expect(packetAfterExternalFeedback.generatedFrom.missingProofThemes.some((theme: { category: string; total: number; open: number }) => theme.category === "integration-deployment" && theme.total > 0 && theme.open > 0)).toBeTruthy();
-  expect(packetAfterExternalFeedback.reviewLoop.openFeedback).toBeGreaterThan(0);
+  expect(packetAfterExternalFeedback.generatedFrom.missingProofThemes.some((theme: { category: string }) => theme.category === "integration-deployment")).toBeFalsy();
+  expect(packetAfterExternalFeedback.reviewLoop.openFeedback).toBe(0);
+  expect(packetAfterExternalFeedback.reviewLoop.status).toBe("ready-for-next-review");
   expect(packetAfterExternalFeedback.reviewerFeedback.some((item: { company: string; source?: string; gapCategory?: string; verdict?: string; readinessScore?: number }) => item.company === externalCompany && item.source === "external-review" && item.gapCategory === "integration-deployment" && item.verdict === "approve" && item.readinessScore === 4)).toBeTruthy();
   const approvedFeedbackShareResponse = await page.request.post("/api/traceryx/reviewer-share");
   expect(approvedFeedbackShareResponse.ok()).toBeTruthy();
@@ -156,6 +158,9 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(blockedByHighFeedbackResponse.status()).toBe(409);
   const blockedByHighFeedbackPayload = await blockedByHighFeedbackResponse.json();
   expect(blockedByHighFeedbackPayload.checklist.some((item: { id: string; status: string }) => item.id === "substantive-objections" && item.status === "missing")).toBeTruthy();
+  const packetWithHighFeedback = await (await page.request.get("/api/traceryx/reviewer-packet")).json();
+  expect(packetWithHighFeedback.generatedFrom.missingProofThemes.some((theme: { category: string; total: number; open: number }) => theme.category === "integration-deployment" && theme.total > 0 && theme.open > 0)).toBeTruthy();
+  expect(packetWithHighFeedback.reviewLoop.openFeedback).toBeGreaterThan(0);
   const resolvedHighFeedbackResponse = await page.request.patch("/api/traceryx/reviewer-feedback", {
     data: {
       id: highNeedsChangesPayload.feedback.id,

@@ -1,4 +1,5 @@
 import type { EvidencePacket, ReviewerFeedback, RuntimeRun } from "@/lib/traceryx/types";
+import { isOpenReviewerObjection } from "@/lib/traceryx/reviewer-gaps";
 
 export function isContainmentRun(run: RuntimeRun) {
   return run.status === "blocked" || run.policyDecisions.some((decision) => !decision.allowed);
@@ -27,7 +28,7 @@ export function summarizeScenarioCoverage(runs: RuntimeRun[]) {
 
 function unresolvedSubstantiveFeedback(feedback: ReviewerFeedback[]) {
   return feedback.filter((item) => {
-    if (item.status === "resolved" || item.verdict === "approve") return false;
+    if (!isOpenReviewerObjection(item)) return false;
     return item.verdict === "blocked" || item.priority === "critical" || item.priority === "high";
   });
 }

@@ -6,7 +6,7 @@ import {
   listRuntimeRuns
 } from "@/lib/traceryx/store";
 import { buildReviewLaunchChecklist, summarizeScenarioCoverage } from "@/lib/traceryx/review-readiness";
-import { summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
+import { isOpenReviewerObjection, summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
 import type { ReviewerFeedback } from "@/lib/traceryx/types";
 
 export async function buildReviewerPacket(orgId: string, options?: {
@@ -151,12 +151,12 @@ function buildReviewLoopSnapshot(input: {
   humanOnlyGaps: string[];
   includeFeedbackDetail: boolean;
 }) {
-  const openFeedback = input.feedback.filter((item) => item.status !== "resolved");
-  const criticalOpenFeedback = openFeedback.filter((item) => item.priority === "critical" || item.verdict === "blocked");
+  const openObjections = input.feedback.filter(isOpenReviewerObjection);
+  const criticalOpenFeedback = openObjections.filter((item) => item.priority === "critical" || item.verdict === "blocked");
   const readyForNextExternalReview = input.launchChecklist.every((item) => item.status === "ready");
   const status = criticalOpenFeedback.length
     ? "blocked-by-reviewer-feedback"
-    : openFeedback.length
+    : openObjections.length
       ? "iterating-on-feedback"
       : readyForNextExternalReview
         ? "ready-for-next-review"
@@ -170,7 +170,7 @@ function buildReviewLoopSnapshot(input: {
       requestedProof: item.detail
     }));
   const feedbackActions = input.includeFeedbackDetail
-    ? openFeedback.slice(0, 6).map((item) => ({
+    ? openObjections.slice(0, 6).map((item) => ({
         type: "reviewer-feedback" as const,
         label: item.company,
         priority: item.priority,
@@ -191,13 +191,13 @@ function buildReviewLoopSnapshot(input: {
   return {
     status,
     readyForNextExternalReview,
-    openFeedback: openFeedback.length,
+    openFeedback: openObjections.length,
     criticalOpenFeedback: criticalOpenFeedback.length,
     resolvedFeedback: input.feedback.filter((item) => item.status === "resolved").length,
     unresolvedByPriority: {
-      critical: openFeedback.filter((item) => item.priority === "critical").length,
-      high: openFeedback.filter((item) => item.priority === "high").length,
-      medium: openFeedback.filter((item) => item.priority === "medium").length
+      critical: openObjections.filter((item) => item.priority === "critical").length,
+      high: openObjections.filter((item) => item.priority === "high").length,
+      medium: openObjections.filter((item) => item.priority === "medium").length
     },
     resolvedImprovements: input.missingProofThemes.filter((theme) => theme.resolved > 0).map((theme) => ({
       type: "missing-proof-theme" as const,

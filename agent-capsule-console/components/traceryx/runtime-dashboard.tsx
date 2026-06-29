@@ -5,7 +5,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { LineageFlow } from "@/components/traceryx/lineage-flow";
 import { buildReviewLaunchChecklist } from "@/lib/traceryx/review-readiness";
-import { reviewerGapCategories, reviewerGapCategoryLabel, summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
+import { isOpenReviewerObjection, reviewerGapCategories, reviewerGapCategoryLabel, summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
 import type { BoundaryPolicy, EvidencePacket, ReviewerFeedback, ReviewerShare, RuntimeRun, RuntimeScenario, RuntimeSession } from "@/lib/traceryx/types";
 
 type ReviewerShareSummary = Omit<ReviewerShare, "tokenHash">;
@@ -402,7 +402,7 @@ function aggregateControls(runs: RuntimeRun[]) {
 
 function buildReadiness(runs: RuntimeRun[], packets: EvidencePacket[], feedback: ReviewerFeedback[]) {
   const hasBlockedRun = runs.some((run) => run.status === "blocked" || run.policyDecisions.some((decision) => !decision.allowed));
-  const unresolvedFeedback = feedback.filter((item) => item.status !== "resolved").length;
+  const unresolvedFeedback = feedback.filter(isOpenReviewerObjection).length;
   const scoredFeedback = feedback.filter((item) => typeof item.readinessScore === "number");
   const averageScore = scoredFeedback.length
     ? (scoredFeedback.reduce((total, item) => total + item.readinessScore!, 0) / scoredFeedback.length).toFixed(1)
