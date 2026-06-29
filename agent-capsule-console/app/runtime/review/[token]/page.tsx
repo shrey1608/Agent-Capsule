@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { PublicReviewForm } from "@/components/traceryx/public-review-form";
 import { buildReviewerPacket } from "@/lib/traceryx/reviewer-packet";
+import { getReviewerRoleRubric } from "@/lib/traceryx/reviewer-coverage";
 import { publicReviewerReceipt } from "@/lib/traceryx/reviewer-share";
 import { getReviewerShareByToken, listReviewerFeedback, recordReviewerShareView } from "@/lib/traceryx/store";
 
@@ -24,6 +25,7 @@ export default async function ExternalReviewPage({ params }: { params: Promise<{
     .filter((item) => item.shareId === share.id)
     .map(publicReviewerReceipt)
     .at(0);
+  const reviewerRubric = getReviewerRoleRubric(share.targetRole);
   const runs = packet.runs.slice(0, 4);
   return (
     <main className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-amber-50 p-5 text-slate-950">
@@ -58,6 +60,7 @@ export default async function ExternalReviewPage({ params }: { params: Promise<{
           <div className="mt-4 grid grid-cols-3 gap-3 max-lg:grid-cols-1">
             {packet.generatedFrom.launchChecklist.map((item) => <article className="rounded-lg border p-3" key={item.id}><strong>{item.label}</strong><p className={item.status === "ready" ? "text-emerald-700" : "text-red-700"}>{item.status}</p><small className="text-slate-500">{item.detail}</small></article>)}
           </div>
+          {reviewerRubric ? <section className="mt-4 rounded-lg border bg-emerald-50/60 p-4" data-public-reviewer-rubric={reviewerRubric.role}><p className="font-mono text-xs font-semibold uppercase text-emerald-700">Reviewer rubric</p><h3 className="mt-1 text-lg font-semibold">{reviewerRubric.label}</h3><p className="mt-2 text-sm text-slate-700">{reviewerRubric.reviewFocus}</p><p className="mt-2 text-sm font-semibold text-slate-800">Approval bar: {reviewerRubric.approvalBar}</p><div className="mt-3 grid grid-cols-2 gap-3 max-lg:grid-cols-1"><div><h4 className="text-xs font-semibold uppercase text-slate-500">Challenge questions</h4><ul className="mt-2 grid gap-2 text-sm text-slate-700">{reviewerRubric.challengeQuestions.map((question) => <li className="rounded-lg border bg-white/75 p-2" key={question}>{question}</li>)}</ul></div><div><h4 className="text-xs font-semibold uppercase text-slate-500">Missing proof to ask for</h4><ul className="mt-2 grid gap-2 text-sm text-slate-700">{reviewerRubric.missingProofPrompts.map((prompt) => <li className="rounded-lg border bg-white/75 p-2" key={prompt}>{prompt}</li>)}</ul></div></div></section> : null}
           <div className="mt-4 grid gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-lg font-semibold">Reviewer coverage</h3>

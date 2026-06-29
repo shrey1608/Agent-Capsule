@@ -8,7 +8,7 @@ import {
 } from "@/lib/traceryx/store";
 import { buildReviewLaunchChecklist, summarizeScenarioCoverage } from "@/lib/traceryx/review-readiness";
 import { buildReviewerImprovementLedger, isOpenReviewerObjection, summarizeResolvedReviewerImprovements, summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
-import { buildNextReviewerTargets, summarizeReviewerCoverage } from "@/lib/traceryx/reviewer-coverage";
+import { buildNextReviewerTargets, reviewerRoleRubrics, summarizeReviewerCoverage } from "@/lib/traceryx/reviewer-coverage";
 import { summarizePendingReviewerShares } from "@/lib/traceryx/reviewer-share";
 import type { ReviewerFeedback } from "@/lib/traceryx/types";
 
@@ -69,6 +69,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
       reviewerSignal: feedbackSummary,
       reviewerCoverage,
       pendingReviewerInvitations,
+      reviewerRubrics: reviewerRoleRubrics,
       missingProofThemes,
       scenarioCoverage,
       launchChecklist
@@ -77,6 +78,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
       feedback: reviewerFeedback,
       reviewerCoverage,
       pendingReviewerInvitations,
+      reviewerRubrics: reviewerRoleRubrics,
       launchChecklist,
       missingProofThemes,
       humanOnlyGaps,
@@ -164,6 +166,7 @@ function buildReviewLoopSnapshot(input: {
   feedback: ReviewerFeedback[];
   reviewerCoverage: ReturnType<typeof summarizeReviewerCoverage>;
   pendingReviewerInvitations: ReturnType<typeof summarizePendingReviewerShares>;
+  reviewerRubrics: typeof reviewerRoleRubrics;
   launchChecklist: ReturnType<typeof buildReviewLaunchChecklist>;
   missingProofThemes: ReturnType<typeof summarizeReviewerGapThemes>;
   humanOnlyGaps: string[];
@@ -222,6 +225,7 @@ function buildReviewLoopSnapshot(input: {
     resolvedImprovements: summarizeResolvedReviewerImprovements(input.missingProofThemes),
     improvementLedger: buildReviewerImprovementLedger(input.feedback, { includeReviewerDetail: input.includeFeedbackDetail }),
     pendingReviewerInvitations: input.pendingReviewerInvitations,
+    reviewerRubrics: input.reviewerRubrics,
     nextReviewerTargets: buildNextReviewerTargets(input.reviewerCoverage, input.pendingReviewerInvitations),
     nextActions: [...checklistActions, ...feedbackActions],
     humanValidationRequired: input.humanOnlyGaps
