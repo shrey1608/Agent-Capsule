@@ -162,6 +162,12 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.locator('[data-public-reviewer-rubric="startup-founder"]').getByText("Reviewer rubric")).toBeVisible();
   await expect(page.locator('[data-public-reviewer-rubric="startup-founder"]').getByText("Would this remove enough security-review friction to justify a pilot?")).toBeVisible();
   await expect(page.locator('[data-public-reviewer-rubric="startup-founder"]').getByText("Named design-partner interest or a clear human-only note that no real logos are claimed.")).toBeVisible();
+  const deploymentProofPrompt = "Concrete VPC sidecar or SDK integration path for a first production agent.";
+  await page.getByRole("button", { name: `Use proof prompt: ${deploymentProofPrompt}` }).click();
+  await expect(page.getByLabel("Verdict", { exact: true })).toHaveValue("needs-changes");
+  await expect(page.getByLabel("Requested proof")).toHaveValue(deploymentProofPrompt);
+  await expect(page.getByRole("textbox", { name: "Objection" })).toHaveValue(`Missing proof: ${deploymentProofPrompt}`);
+  await expect(page.getByLabel("Readiness score", { exact: true })).toHaveValue("2");
   await expect(page.getByText("Allowed run").first()).toBeVisible();
   await expect(page.getByText("Containment run").first()).toBeVisible();
   await expect(page.getByText("Compliance mapping").first()).toBeVisible();
@@ -236,6 +242,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.getByLabel("Objection priority")).toHaveCount(0);
   await expect(page.getByLabel("Approval note")).toBeVisible();
   await expect(page.getByLabel("Evidence inspected")).toBeVisible();
+  await expect(page.getByLabel("Evidence inspected")).toHaveValue("");
+  await expect(page.getByLabel("Approval note")).toHaveValue("");
   await page.getByLabel("Readiness score", { exact: true }).fill("4");
   const publicFeedbackResponsePromise = page.waitForResponse((response) => response.url().includes(`/api/traceryx/reviewer-share/${externalReviewToken}/feedback`) && response.request().method() === "POST");
   await page.getByRole("button", { name: "Submit feedback" }).click();
@@ -253,6 +261,7 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await page.reload();
   await expect(page.getByText("Feedback already recorded for this review link.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Feedback submitted" })).toBeDisabled();
+  await expect(page.locator("[data-public-review-prompt-actions]")).toHaveCount(0);
   const reloadedPublicReviewReceipt = page.locator("[data-public-review-receipt]");
   await expect(reloadedPublicReviewReceipt.getByText(externalCompany)).toBeVisible();
   await expect(reloadedPublicReviewReceipt.getByText("approve")).toBeVisible();
