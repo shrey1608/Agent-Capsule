@@ -50,11 +50,13 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
 
   await page.getByLabel("Verdict", { exact: true }).selectOption("approve");
   await expect(page.getByLabel("Evidence area")).toBeVisible();
+  await expect(page.getByLabel("Objection priority")).toHaveCount(0);
   await expect(page.getByLabel("Approval note")).toBeVisible();
   await expect(page.getByLabel("Evidence inspected")).toBeVisible();
   await expect(page.getByRole("button", { name: "Save reviewer approval" })).toBeVisible();
   await page.getByLabel("Verdict", { exact: true }).selectOption("blocked");
   await expect(page.getByLabel("Missing proof area")).toBeVisible();
+  await expect(page.getByLabel("Objection priority")).toBeVisible();
   await expect(page.getByLabel("Blocker")).toBeVisible();
   await expect(page.getByLabel("Requested proof")).toBeVisible();
   await expect(page.getByRole("button", { name: "Save reviewer blocker" })).toBeVisible();
@@ -169,8 +171,10 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await page.getByLabel("Reviewer role").selectOption("startup-founder");
   await page.getByLabel("Company").fill(externalCompany);
   await page.getByLabel("Missing proof area").selectOption("integration-deployment");
+  await expect(page.getByLabel("Objection priority")).toBeVisible();
   await page.getByLabel("Verdict", { exact: true }).selectOption("approve");
   await expect(page.getByLabel("Evidence area")).toBeVisible();
+  await expect(page.getByLabel("Objection priority")).toHaveCount(0);
   await expect(page.getByLabel("Approval note")).toBeVisible();
   await expect(page.getByLabel("Evidence inspected")).toBeVisible();
   await page.getByLabel("Readiness score", { exact: true }).fill("4");
