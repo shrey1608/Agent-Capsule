@@ -94,6 +94,7 @@ export function RuntimeDashboard({
   }, [feedback]);
   const externalReviewReady = launchChecklist.every((item) => item.status === "ready");
   const isFeedbackApproval = feedbackForm.verdict === "approve";
+  const selectedFeedbackRubric = getReviewerRoleRubric(feedbackForm.role);
 
   async function startRun() {
     setRunning(true);
@@ -140,6 +141,30 @@ export function RuntimeDashboard({
       return;
     }
     setPolicyState(payload.policy);
+  }
+
+  function applyFeedbackMissingProofPrompt(prompt: string) {
+    setError("");
+    setFeedbackForm((current) => ({
+      ...current,
+      verdict: "needs-changes",
+      priority: current.priority === "critical" ? "critical" : "high",
+      readinessScore: Math.min(current.readinessScore, 2),
+      requestedProof: prompt,
+      blocker: `Missing proof: ${prompt}`
+    }));
+  }
+
+  function updateFeedbackVerdict(verdict: NonNullable<ReviewerFeedback["verdict"]>) {
+    setFeedbackForm((current) => verdict === "approve"
+      ? {
+          ...current,
+          verdict,
+          priority: "medium",
+          blocker: "",
+          requestedProof: ""
+        }
+      : { ...current, verdict });
   }
 
   async function submitFeedback() {
@@ -338,11 +363,12 @@ export function RuntimeDashboard({
             <div className="mt-5 grid grid-cols-[.9fr_1.1fr] gap-4 max-lg:grid-cols-1">
               <div className="grid gap-3 rounded-lg border p-4">
                 <h3 className="text-lg font-semibold">Capture reviewer signal</h3>
-                <label className="grid gap-1 text-sm font-semibold">Reviewer role<select className="h-10 rounded-lg border px-2" value={feedbackForm.role} onChange={(event) => setFeedbackForm((current) => ({ ...current, role: event.target.value as ReviewerFeedback["role"] }))}><option value="ciso-buyer">CISO buyer</option><option value="startup-founder">Startup founder</option><option value="platform-engineer">Agent-platform founder</option><option value="security-reviewer">Security reviewer</option><option value="procurement">Procurement</option></select></label>
+                <label className="grid gap-1 text-sm font-semibold">Reviewer role<select className="h-10 rounded-lg border px-2" value={feedbackForm.role} onChange={(event) => setFeedbackForm((current) => ({ ...current, role: event.target.value as ReviewerFeedback["role"] }))}>{reviewerCoverageRoles.map((role) => <option key={role.role} value={role.role}>{role.label}</option>)}</select></label>
                 <label className="grid gap-1 text-sm font-semibold">Company<input className="h-10 rounded-lg border px-2" value={feedbackForm.company} onChange={(event) => setFeedbackForm((current) => ({ ...current, company: event.target.value }))} /></label>
+                {selectedFeedbackRubric && !isFeedbackApproval ? <div className="rounded-lg border bg-slate-50 p-3" data-dashboard-review-prompt-actions><p className="text-sm font-semibold">Use a rubric prompt as missing proof</p><div className="mt-2 flex flex-wrap gap-2">{selectedFeedbackRubric.missingProofPrompts.map((prompt) => <button className="rounded-lg border bg-white px-3 py-2 text-left text-xs font-semibold text-slate-700" key={prompt} onClick={() => applyFeedbackMissingProofPrompt(prompt)} type="button">Use proof prompt: {prompt}</button>)}</div></div> : null}
                 <label className="grid gap-1 text-sm font-semibold">{isFeedbackApproval ? "Evidence area" : "Missing proof area"}<select className="h-10 rounded-lg border px-2" value={feedbackForm.gapCategory} onChange={(event) => setFeedbackForm((current) => ({ ...current, gapCategory: event.target.value as NonNullable<ReviewerFeedback["gapCategory"]> }))}>{reviewerGapCategories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}</select></label>
                 {isFeedbackApproval ? null : <label className="grid gap-1 text-sm font-semibold">Objection priority<select className="h-10 rounded-lg border px-2" value={feedbackForm.priority} onChange={(event) => setFeedbackForm((current) => ({ ...current, priority: event.target.value as ReviewerFeedback["priority"] }))}><option value="critical">critical</option><option value="high">high</option><option value="medium">medium</option></select></label>}
-                <div className="grid gap-1 text-sm font-semibold"><label htmlFor="dashboard-review-verdict">Verdict</label><select className="h-10 rounded-lg border px-2" id="dashboard-review-verdict" value={feedbackForm.verdict} onChange={(event) => setFeedbackForm((current) => ({ ...current, verdict: event.target.value as NonNullable<ReviewerFeedback["verdict"]> }))}><option value="approve">approve</option><option value="needs-changes">needs changes</option><option value="blocked">blocked</option></select></div>
+                <div className="grid gap-1 text-sm font-semibold"><label htmlFor="dashboard-review-verdict">Verdict</label><select className="h-10 rounded-lg border px-2" id="dashboard-review-verdict" value={feedbackForm.verdict} onChange={(event) => updateFeedbackVerdict(event.target.value as NonNullable<ReviewerFeedback["verdict"]>)}><option value="approve">approve</option><option value="needs-changes">needs changes</option><option value="blocked">blocked</option></select></div>
                 <div className="grid gap-1 text-sm font-semibold"><label htmlFor="dashboard-review-score">Readiness score</label><input className="h-10 rounded-lg border px-2" id="dashboard-review-score" max={5} min={1} type="number" value={feedbackForm.readinessScore} onChange={(event) => setFeedbackForm((current) => ({ ...current, readinessScore: Number(event.target.value) }))} /></div>
                 <label className="grid gap-1 text-sm font-semibold">{isFeedbackApproval ? "Approval note" : "Objection"}<textarea className="min-h-24 rounded-lg border p-2" placeholder={isFeedbackApproval ? "Optional" : ""} value={feedbackForm.blocker} onChange={(event) => setFeedbackForm((current) => ({ ...current, blocker: event.target.value }))} /></label>
                 <label className="grid gap-1 text-sm font-semibold">{isFeedbackApproval ? "Evidence inspected" : "Requested proof"}<textarea className="min-h-20 rounded-lg border p-2" placeholder={isFeedbackApproval ? "Optional" : ""} value={feedbackForm.requestedProof} onChange={(event) => setFeedbackForm((current) => ({ ...current, requestedProof: event.target.value }))} /></label>

@@ -48,11 +48,21 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.getByText("At least one run proves a blocked boundary action.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Create external review link" })).toBeEnabled();
 
+  const cisoProofPrompt = "Policy decisions that show allowed, redacted, hashed, and blocked boundary outcomes.";
+  await expect(page.locator("[data-dashboard-review-prompt-actions]")).toBeVisible();
+  await page.getByRole("button", { name: `Use proof prompt: ${cisoProofPrompt}` }).click();
+  await expect(page.getByLabel("Verdict", { exact: true })).toHaveValue("needs-changes");
+  await expect(page.getByLabel("Requested proof")).toHaveValue(cisoProofPrompt);
+  await expect(page.getByRole("textbox", { name: "Objection" })).toHaveValue(`Missing proof: ${cisoProofPrompt}`);
+  await expect(page.getByLabel("Readiness score", { exact: true })).toHaveValue("2");
   await page.getByLabel("Verdict", { exact: true }).selectOption("approve");
   await expect(page.getByLabel("Evidence area")).toBeVisible();
   await expect(page.getByLabel("Objection priority")).toHaveCount(0);
   await expect(page.getByLabel("Approval note")).toBeVisible();
+  await expect(page.getByLabel("Approval note")).toHaveValue("");
   await expect(page.getByLabel("Evidence inspected")).toBeVisible();
+  await expect(page.getByLabel("Evidence inspected")).toHaveValue("");
+  await expect(page.locator("[data-dashboard-review-prompt-actions]")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Save reviewer approval" })).toBeVisible();
   await page.getByLabel("Verdict", { exact: true }).selectOption("blocked");
   await expect(page.getByLabel("Missing proof area")).toBeVisible();
