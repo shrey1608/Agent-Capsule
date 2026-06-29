@@ -314,7 +314,7 @@ export function RuntimeDashboard({
                 <h3 className="text-lg font-semibold">Capture reviewer signal</h3>
                 <label className="grid gap-1 text-sm font-semibold">Reviewer role<select className="h-10 rounded-lg border px-2" value={feedbackForm.role} onChange={(event) => setFeedbackForm((current) => ({ ...current, role: event.target.value as ReviewerFeedback["role"] }))}><option value="ciso-buyer">CISO buyer</option><option value="startup-founder">Startup founder</option><option value="platform-engineer">Agent-platform founder</option><option value="security-reviewer">Security reviewer</option><option value="procurement">Procurement</option></select></label>
                 <label className="grid gap-1 text-sm font-semibold">Company<input className="h-10 rounded-lg border px-2" value={feedbackForm.company} onChange={(event) => setFeedbackForm((current) => ({ ...current, company: event.target.value }))} /></label>
-                <label className="grid gap-1 text-sm font-semibold">Missing proof area<select className="h-10 rounded-lg border px-2" value={feedbackForm.gapCategory} onChange={(event) => setFeedbackForm((current) => ({ ...current, gapCategory: event.target.value as NonNullable<ReviewerFeedback["gapCategory"]> }))}>{reviewerGapCategories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}</select></label>
+                <label className="grid gap-1 text-sm font-semibold">{isFeedbackApproval ? "Evidence area" : "Missing proof area"}<select className="h-10 rounded-lg border px-2" value={feedbackForm.gapCategory} onChange={(event) => setFeedbackForm((current) => ({ ...current, gapCategory: event.target.value as NonNullable<ReviewerFeedback["gapCategory"]> }))}>{reviewerGapCategories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}</select></label>
                 <label className="grid gap-1 text-sm font-semibold">Priority<select className="h-10 rounded-lg border px-2" value={feedbackForm.priority} onChange={(event) => setFeedbackForm((current) => ({ ...current, priority: event.target.value as ReviewerFeedback["priority"] }))}><option value="critical">critical</option><option value="high">high</option><option value="medium">medium</option></select></label>
                 <div className="grid gap-1 text-sm font-semibold"><label htmlFor="dashboard-review-verdict">Verdict</label><select className="h-10 rounded-lg border px-2" id="dashboard-review-verdict" value={feedbackForm.verdict} onChange={(event) => setFeedbackForm((current) => ({ ...current, verdict: event.target.value as NonNullable<ReviewerFeedback["verdict"]> }))}><option value="approve">approve</option><option value="needs-changes">needs changes</option><option value="blocked">blocked</option></select></div>
                 <div className="grid gap-1 text-sm font-semibold"><label htmlFor="dashboard-review-score">Readiness score</label><input className="h-10 rounded-lg border px-2" id="dashboard-review-score" max={5} min={1} type="number" value={feedbackForm.readinessScore} onChange={(event) => setFeedbackForm((current) => ({ ...current, readinessScore: Number(event.target.value) }))} /></div>
@@ -422,6 +422,7 @@ function aggregateControls(runs: RuntimeRun[]) {
 function buildReadiness(runs: RuntimeRun[], packets: EvidencePacket[], feedback: ReviewerFeedback[]) {
   const hasBlockedRun = runs.some((run) => run.status === "blocked" || run.policyDecisions.some((decision) => !decision.allowed));
   const unresolvedFeedback = feedback.filter(isOpenReviewerObjection).length;
+  const approvalCount = feedback.filter((item) => item.verdict === "approve").length;
   const scoredFeedback = feedback.filter((item) => typeof item.readinessScore === "number");
   const averageScore = scoredFeedback.length
     ? (scoredFeedback.reduce((total, item) => total + item.readinessScore!, 0) / scoredFeedback.length).toFixed(1)
@@ -445,7 +446,7 @@ function buildReadiness(runs: RuntimeRun[], packets: EvidencePacket[], feedback:
     {
       label: "Reviewer intake",
       status: feedback.length ? "ready" : "missing",
-      detail: feedback.length ? `${feedback.length} blocker(s) captured, ${unresolvedFeedback} unresolved${averageScore ? `, ${averageScore}/5 average score` : ""}.` : "Capture startup and enterprise objections here."
+      detail: feedback.length ? `${feedback.length} review signal(s), ${approvalCount} approval(s), ${unresolvedFeedback} open objection(s)${averageScore ? `, ${averageScore}/5 average score` : ""}.` : "Capture startup and enterprise approvals or objections here."
     },
     {
       label: "Confidential compute",

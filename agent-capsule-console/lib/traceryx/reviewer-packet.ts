@@ -23,6 +23,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
   ]);
   const evidenceByRun = new Map(evidencePackets.map((packet) => [packet.runId, packet]));
   const feedbackSummary = summarizeReviewerFeedback(reviewerFeedback);
+  const openReviewerObjections = reviewerFeedback.filter(isOpenReviewerObjection);
   const missingProofThemes = summarizeReviewerGapThemes(reviewerFeedback);
   const reviewerCoverage = summarizeReviewerCoverage(reviewerFeedback);
   const scenarioCoverage = summarizeScenarioCoverage(runs);
@@ -57,6 +58,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
       evidencePackets: evidencePackets.length,
       reviewerFeedback: reviewerFeedback.length,
       openFeedback: reviewerFeedback.filter((item) => item.status !== "resolved").length,
+      openReviewerObjections: openReviewerObjections.length,
       resolvedFeedback: reviewerFeedback.filter((item) => item.status === "resolved").length,
       reviewerSignal: feedbackSummary,
       reviewerCoverage,
@@ -128,7 +130,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
       "Inspect at least one allowed run and one containment run.",
       "Inspect the lineage graph, egress ledger, policy decisions, and compliance control mapping.",
       "Verify signed evidence through the public verification path.",
-      "Record any startup, platform, CISO, security, or procurement blocker in the reviewer loop."
+      "Record any startup, platform, CISO, security, or procurement approval or objection in the reviewer loop."
     ]
   };
 }
