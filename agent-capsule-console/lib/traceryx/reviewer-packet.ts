@@ -199,6 +199,19 @@ function buildReviewLoopSnapshot(input: {
       high: openFeedback.filter((item) => item.priority === "high").length,
       medium: openFeedback.filter((item) => item.priority === "medium").length
     },
+    resolvedImprovements: input.missingProofThemes.filter((theme) => theme.resolved > 0).map((theme) => ({
+      type: "missing-proof-theme" as const,
+      gapCategory: theme.category,
+      label: theme.label,
+      proofPrompt: theme.proofPrompt,
+      total: theme.total,
+      resolved: theme.resolved,
+      open: theme.open,
+      status: theme.open > 0 ? "partially-resolved" : "resolved",
+      evidence: theme.open > 0
+        ? `${theme.resolved} resolved with ${theme.open} still open.`
+        : `${theme.resolved} resolved and no open blocker remains.`
+    })),
     nextActions: [...checklistActions, ...feedbackActions],
     humanValidationRequired: input.humanOnlyGaps
   };

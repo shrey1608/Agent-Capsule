@@ -102,6 +102,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.getByText("Containment run").first()).toBeVisible();
   await expect(page.getByText("Compliance mapping").first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Review loop snapshot" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Resolved improvements" })).toBeVisible();
+  await expect(page.getByText("1 resolved / 0 open")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Human validation still required" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Runtime proof reviewers can inspect" })).toBeVisible();
   await expect(page.getByRole("img", { name: /External review lineage graph/ }).first()).toBeVisible();
@@ -118,6 +120,7 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(publicPacket.schema).toBe("traceryx.reviewer_packet.v1");
   expect(publicPacket.reviewerFeedback).toEqual([]);
   expect(publicPacket.reviewLoop.humanValidationRequired).toContain("Confidential-compute attestation requires real CPU/GPU TEE hardware and attestation-gated key release before it can be claimed.");
+  expect(publicPacket.reviewLoop.resolvedImprovements.some((item: { gapCategory: string; resolved: number; open: number; status: string }) => item.gapCategory === "compliance-mapping" && item.resolved > 0 && item.open === 0 && item.status === "resolved")).toBeTruthy();
   expect(publicPacket.runs.some((run: { evidence?: { downloadPath?: string | null } | null }) => run.evidence?.downloadPath)).toBeFalsy();
   const externalCompany = `Outside Buyer ${testInfo.project.name}-${Date.now()}`;
   await page.getByLabel("Company").fill(externalCompany);
