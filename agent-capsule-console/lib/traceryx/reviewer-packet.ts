@@ -73,6 +73,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
     },
     reviewLoop: buildReviewLoopSnapshot({
       feedback: reviewerFeedback,
+      reviewerCoverage,
       launchChecklist,
       missingProofThemes,
       humanOnlyGaps,
@@ -175,7 +176,9 @@ function summarizeReviewerCoverage(feedback: ReviewerFeedback[]) {
   return {
     requiredRoles: roles.length,
     coveredRoles: roles.filter((role) => role.total > 0).length,
+    externalCoveredRoles: roles.filter((role) => role.external > 0).length,
     missingRoles: roles.filter((role) => role.total === 0).map((role) => role.label),
+    missingExternalRoles: roles.filter((role) => role.external === 0).map((role) => role.label),
     openObjectionRoles: roles.filter((role) => role.openObjections > 0).map((role) => role.label),
     roles
   };
@@ -183,6 +186,7 @@ function summarizeReviewerCoverage(feedback: ReviewerFeedback[]) {
 
 function buildReviewLoopSnapshot(input: {
   feedback: ReviewerFeedback[];
+  reviewerCoverage: ReturnType<typeof summarizeReviewerCoverage>;
   launchChecklist: ReturnType<typeof buildReviewLaunchChecklist>;
   missingProofThemes: ReturnType<typeof summarizeReviewerGapThemes>;
   humanOnlyGaps: string[];
@@ -249,7 +253,36 @@ function buildReviewLoopSnapshot(input: {
         ? `${theme.resolved} resolved with ${theme.open} still open.`
         : `${theme.resolved} resolved and no open blocker remains.`
     })),
+    nextReviewerTargets: buildNextReviewerTargets(input.reviewerCoverage),
     nextActions: [...checklistActions, ...feedbackActions],
     humanValidationRequired: input.humanOnlyGaps
   };
+}
+
+function buildNextReviewerTargets(reviewerCoverage: ReturnType<typeof summarizeReviewerCoverage>) {
+  return reviewerCoverage.roles
+    .filter((role) => role.openObjections > 0 || role.external === 0)
+    .map((role) => {
+      const hasNoSignals = role.total === 0;
+      const needsObjectionFollowUp = role.openObjections > 0;
+      return {
+        role: role.role,
+        label: role.label,
+        status: needsObjectionFollowUp ? "needs-follow-up" : hasNoSignals ? "missing" : "needs-external-review",
+        priority: needsObjectionFollowUp || hasNoSignals ? "high" : "medium",
+        totalSignals: role.total,
+        externalSignals: role.external,
+        openObjections: role.openObjections,
+        reason: needsObjectionFollowUp
+          ? `${role.openObjections} open objection${role.openObjections === 1 ? "" : "s"} still need follow-up for this role.`
+          : hasNoSignals
+            ? `No ${role.label} signal has been recorded yet.`
+            : `${role.label} has only dashboard feedback; invite an external reviewer for this role.`,
+        requestedProof: needsObjectionFollowUp
+          ? "Resolve the open objection, then ask this reviewer persona to inspect the updated packet."
+          : hasNoSignals
+            ? "Invite this reviewer persona to inspect the safe packet and record an approval or concrete missing proof."
+            : "Send the external review link to this persona and capture their approval or blocker."
+      };
+    });
 }

@@ -54,7 +54,10 @@ export default async function ExternalReviewPage({ params }: { params: Promise<{
           <div className="mt-4 grid gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-lg font-semibold">Reviewer coverage</h3>
-              <span className="rounded-lg border px-3 py-2 text-sm font-semibold">{packet.generatedFrom.reviewerCoverage.coveredRoles}/{packet.generatedFrom.reviewerCoverage.requiredRoles} roles covered</span>
+              <div className="flex flex-wrap gap-2">
+                <span className="rounded-lg border px-3 py-2 text-sm font-semibold">{packet.generatedFrom.reviewerCoverage.coveredRoles}/{packet.generatedFrom.reviewerCoverage.requiredRoles} roles covered</span>
+                <span className="rounded-lg border px-3 py-2 text-sm font-semibold">{packet.generatedFrom.reviewerCoverage.externalCoveredRoles}/{packet.generatedFrom.reviewerCoverage.requiredRoles} external roles covered</span>
+              </div>
             </div>
             <div className="grid grid-cols-5 gap-3 max-lg:grid-cols-2 max-sm:grid-cols-1">
               {packet.generatedFrom.reviewerCoverage.roles.map((role) => <article className="rounded-lg border p-3" data-reviewer-role={role.role} key={role.role}><strong>{role.label}</strong><p className={role.status === "covered" ? "text-emerald-700" : role.status === "needs-follow-up" ? "text-amber-700" : "text-red-700"}>{role.status}</p><small className="text-slate-500">{role.total} signals - {role.external} external - {role.openObjections} open objections</small></article>)}
@@ -74,7 +77,11 @@ export default async function ExternalReviewPage({ params }: { params: Promise<{
             <Metric label="Open objections" value={String(packet.reviewLoop.openFeedback)} />
             <Metric label="Critical open" value={String(packet.reviewLoop.criticalOpenFeedback)} />
           </div>
-          <div className="mt-4 grid grid-cols-3 gap-3 max-lg:grid-cols-1">
+          <div className="mt-4 grid grid-cols-4 gap-3 max-xl:grid-cols-2 max-lg:grid-cols-1">
+            <div className="grid gap-2">
+              <h3 className="text-sm font-semibold uppercase text-slate-500">Reviewer targets</h3>
+              {packet.reviewLoop.nextReviewerTargets.length ? packet.reviewLoop.nextReviewerTargets.map((target) => <div className="rounded-lg border p-3" data-reviewer-target={target.role} key={target.role}><div className="flex flex-wrap items-center justify-between gap-2"><strong>{target.label}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{formatLoopStatus(target.status)}</span></div><p className="mt-1 text-sm text-slate-600">{target.reason}</p><small className="text-slate-500">{target.requestedProof}</small></div>) : <p className="rounded-lg border border-dashed p-3 text-sm text-slate-500">All required reviewer roles have external signals and no open objections.</p>}
+            </div>
             <div className="grid gap-2">
               <h3 className="text-sm font-semibold uppercase text-slate-500">Next actions</h3>
               {packet.reviewLoop.nextActions.length ? packet.reviewLoop.nextActions.map((action, index) => <div className="rounded-lg border p-3" key={`${action.type}-${action.label}-${index}`}><div className="flex flex-wrap items-center justify-between gap-2"><strong>{action.label}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{action.priority}</span></div><p className="mt-1 text-sm text-slate-600">{action.requestedProof}</p></div>) : <p className="rounded-lg border border-dashed p-3 text-sm text-slate-500">No reviewer-driven next actions are open.</p>}
