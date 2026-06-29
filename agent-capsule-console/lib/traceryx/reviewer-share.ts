@@ -19,11 +19,13 @@ export function publicReviewerShare(share: ReviewerShare): PublicReviewerShare {
 
 export function summarizePendingReviewerShares(
   shares: Array<Pick<ReviewerShare, "id" | "targetRole" | "disabledAt" | "expiresAt" | "lastViewedAt">>,
-  feedback: Array<Pick<ReviewerFeedback, "shareId">> = []
+  feedback: Array<Pick<ReviewerFeedback, "shareId" | "createdAt">> = []
 ) {
   const nowMs = Date.now();
   const respondedShareIds = new Set(feedback.map((item) => item.shareId).filter((shareId): shareId is string => Boolean(shareId)));
   const pendingByRole = new Map<NonNullable<ReviewerShare["targetRole"]>, { activeLinks: number; lastViewedAt?: string; latestExpiresAt?: string }>();
+  const sharesById = new Map(shares.map((share) => [share.id, share]));
+  const respondedByRole = new Map<NonNullable<ReviewerShare["targetRole"]>, { respondedShareIds: Set<string>; responses: number; lastRespondedAt?: string }>();
   shares.forEach((share) => {
     if (!share.targetRole || share.disabledAt || respondedShareIds.has(share.id) || Date.parse(share.expiresAt) <= nowMs) return;
     const current = pendingByRole.get(share.targetRole) ?? { activeLinks: 0 };
@@ -35,14 +37,40 @@ export function summarizePendingReviewerShares(
       latestExpiresAt
     });
   });
+  feedback.forEach((item) => {
+    if (!item.shareId) return;
+    const share = sharesById.get(item.shareId);
+    if (!share?.targetRole) return;
+    const current = respondedByRole.get(share.targetRole) ?? { respondedShareIds: new Set<string>(), responses: 0 };
+    current.respondedShareIds.add(item.shareId);
+    current.responses += 1;
+    current.lastRespondedAt = [current.lastRespondedAt, item.createdAt].filter((value): value is string => Boolean(value)).sort().at(-1);
+    respondedByRole.set(share.targetRole, current);
+  });
   const roles = reviewerCoverageRoles
     .map((role) => {
       const pending = pendingByRole.get(role.role);
       return pending ? { role: role.role, label: role.label, ...pending } : null;
     })
     .filter((role): role is NonNullable<typeof role> => Boolean(role));
+  const respondedRoles = reviewerCoverageRoles
+    .map((role) => {
+      const responded = respondedByRole.get(role.role);
+      return responded
+        ? {
+            role: role.role,
+            label: role.label,
+            respondedLinks: responded.respondedShareIds.size,
+            responses: responded.responses,
+            lastRespondedAt: responded.lastRespondedAt
+          }
+        : null;
+    })
+    .filter((role): role is NonNullable<typeof role> => Boolean(role));
   return {
     activeLinks: roles.reduce((total, role) => total + role.activeLinks, 0),
-    roles
+    respondedLinks: respondedRoles.reduce((total, role) => total + role.respondedLinks, 0),
+    roles,
+    respondedRoles
   };
 }

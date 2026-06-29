@@ -118,6 +118,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(reviewerPacket.generatedFrom.reviewerCoverage.coveredRoles).toBe(1);
   expect(reviewerPacket.generatedFrom.reviewerCoverage.externalCoveredRoles).toBe(0);
   expect(reviewerPacket.generatedFrom.pendingReviewerInvitations.activeLinks).toBe(1);
+  expect(reviewerPacket.generatedFrom.pendingReviewerInvitations.respondedLinks).toBe(0);
+  expect(reviewerPacket.generatedFrom.pendingReviewerInvitations.respondedRoles).toEqual([]);
   expect(reviewerPacket.generatedFrom.pendingReviewerInvitations.roles.some((role: { role: string; activeLinks: number; latestExpiresAt?: string }) => role.role === "ciso-buyer" && role.activeLinks === 1 && Boolean(role.latestExpiresAt))).toBeTruthy();
   expect(reviewerPacket.reviewLoop.pendingReviewerInvitations.activeLinks).toBe(reviewerPacket.generatedFrom.pendingReviewerInvitations.activeLinks);
   expect(reviewerPacket.reviewLoop.nextReviewerTargets.some((target: { role: string; status: string; pendingExternalLinks: number }) => target.role === "ciso-buyer" && target.status === "awaiting-external-response" && target.pendingExternalLinks === 1)).toBeTruthy();
@@ -200,6 +202,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(publicPacket.reviewerFeedback).toEqual([]);
   expect(publicPacket.generatedFrom.reviewerCoverage.missingRoles).toContain("Startup founder");
   expect(publicPacket.generatedFrom.pendingReviewerInvitations.activeLinks).toBeGreaterThanOrEqual(2);
+  expect(publicPacket.generatedFrom.pendingReviewerInvitations.respondedLinks).toBe(0);
+  expect(publicPacket.generatedFrom.pendingReviewerInvitations.respondedRoles).toEqual([]);
   expect(publicPacket.generatedFrom.pendingReviewerInvitations.roles.some((role: { role: string; activeLinks: number; lastViewedAt?: string; latestExpiresAt?: string }) => role.role === "startup-founder" && role.activeLinks > 0 && Boolean(role.lastViewedAt) && Boolean(role.latestExpiresAt))).toBeTruthy();
   expect(publicPacket.generatedFrom.pendingReviewerInvitations.roles.some((role: { role: string; activeLinks: number; latestExpiresAt?: string }) => role.role === "ciso-buyer" && role.activeLinks > 0 && Boolean(role.latestExpiresAt))).toBeTruthy();
   expect(JSON.stringify(publicPacket.generatedFrom.pendingReviewerInvitations)).not.toContain("token");
@@ -268,6 +272,9 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(packetAfterExternalFeedback.generatedFrom.reviewerCoverage.roles.some((role: { role: string; external: number }) => role.role === "procurement" && role.external === 0)).toBeTruthy();
   expect(packetAfterExternalFeedback.generatedFrom.pendingReviewerInvitations.roles.some((role: { role: string }) => role.role === "startup-founder")).toBeFalsy();
   expect(packetAfterExternalFeedback.generatedFrom.pendingReviewerInvitations.roles.some((role: { role: string; activeLinks: number }) => role.role === "ciso-buyer" && role.activeLinks === 1)).toBeTruthy();
+  expect(packetAfterExternalFeedback.generatedFrom.pendingReviewerInvitations.respondedLinks).toBe(1);
+  expect(packetAfterExternalFeedback.generatedFrom.pendingReviewerInvitations.respondedRoles.some((role: { role: string; respondedLinks: number; responses: number; lastRespondedAt?: string }) => role.role === "startup-founder" && role.respondedLinks === 1 && role.responses > 1 && Boolean(role.lastRespondedAt))).toBeTruthy();
+  expect(packetAfterExternalFeedback.reviewLoop.pendingReviewerInvitations.respondedLinks).toBe(packetAfterExternalFeedback.generatedFrom.pendingReviewerInvitations.respondedLinks);
   expect(packetAfterExternalFeedback.reviewLoop.nextReviewerTargets.some((target: { role: string }) => target.role === "startup-founder")).toBeFalsy();
   expect(packetAfterExternalFeedback.reviewLoop.nextReviewerTargets.some((target: { role: string; status: string; pendingExternalLinks: number }) => target.role === "ciso-buyer" && target.status === "awaiting-external-response" && target.pendingExternalLinks === 1)).toBeTruthy();
   expect(packetAfterExternalFeedback.reviewerFeedback.some((item: { company: string; source?: string; targetRole?: string; gapCategory?: string; verdict?: string; readinessScore?: number; objection?: string; blocker?: string; requestedProof?: string; priority?: string }) => item.company === externalCompany && item.source === "external-review" && item.targetRole === "startup-founder" && item.gapCategory === "integration-deployment" && item.verdict === "approve" && item.readinessScore === 4 && item.priority === "medium" && item.objection === "Approved after reviewing the external TracerYX evidence." && item.blocker === item.objection && item.requestedProof === "Reviewer reported no blocking missing proof in this review round.")).toBeTruthy();
