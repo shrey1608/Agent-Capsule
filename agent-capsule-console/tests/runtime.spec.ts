@@ -8,6 +8,7 @@ test("runtime entry opens the product flow without a landing page", async ({ pag
 });
 
 test("runtime user can run an agent and verify signed evidence", async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
   const email = `runtime-${testInfo.project.name}-${Date.now()}@example.com`;
   const company = `Acme Agent Platform ${testInfo.project.name}-${Date.now()}`;
   const resolution = `Added external review links and signed packet export for ${testInfo.project.name}.`;
@@ -131,10 +132,25 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
     }
   });
   expect(criticalFeedbackResponse.ok()).toBeTruthy();
+  const criticalFeedbackPayload = await criticalFeedbackResponse.json();
+  const emptyResolutionResponse = await page.request.patch("/api/traceryx/reviewer-feedback", {
+    data: { id: criticalFeedbackPayload.feedback.id, status: "resolved" }
+  });
+  expect(emptyResolutionResponse.status()).toBe(400);
   const blockedShareResponse = await page.request.post("/api/traceryx/reviewer-share");
   expect(blockedShareResponse.status()).toBe(409);
   const blockedSharePayload = await blockedShareResponse.json();
   expect(blockedSharePayload.checklist.some((item: { id: string; status: string }) => item.id === "critical-blockers" && item.status === "missing")).toBeTruthy();
+  const resolvedCriticalResponse = await page.request.patch("/api/traceryx/reviewer-feedback", {
+    data: {
+      id: criticalFeedbackPayload.feedback.id,
+      status: "resolved",
+      resolution: "Documented as a human-only confidential-compute milestone until real TEE hardware is provisioned."
+    }
+  });
+  expect(resolvedCriticalResponse.ok()).toBeTruthy();
+  const shareAfterResolutionResponse = await page.request.post("/api/traceryx/reviewer-share");
+  expect(shareAfterResolutionResponse.ok()).toBeTruthy();
 
   await page.goto("/runtime/dashboard");
   const createdShareAfterReload = page.locator(`[data-share-id="${createdShareId}"]`);

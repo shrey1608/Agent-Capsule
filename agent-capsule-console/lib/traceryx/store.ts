@@ -242,8 +242,12 @@ export async function updateReviewerFeedback(input: {
     const feedback = data.reviewerFeedback.find((item) => item.orgId === input.orgId && item.id === input.feedbackId);
     if (!feedback) return null;
     const updatedAt = now();
+    const resolution = input.resolution?.trim() || feedback.resolution?.trim() || "";
+    if (input.status === "resolved" && resolution.length < 8) {
+      throw new Error("A resolution note is required before closing reviewer feedback.");
+    }
     feedback.status = input.status;
-    feedback.resolution = input.resolution?.trim() || feedback.resolution;
+    feedback.resolution = resolution || feedback.resolution;
     feedback.updatedAt = updatedAt;
     feedback.resolvedAt = input.status === "resolved" ? updatedAt : undefined;
     return feedback;

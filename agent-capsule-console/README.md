@@ -56,7 +56,7 @@ The reviewer packet is available from the dashboard and from:
 It is generated from persisted runs, signed evidence hashes, public verification paths, policy settings, captured reviewer blockers, and categorized missing-proof themes. It intentionally excludes password hashes, private signing keys, raw prompts, and raw tool payloads.
 
 External reviewers can use tokenized links under `/runtime/review/<token>` to inspect safe lineage, egress ledger, boundary decisions, control mapping, public verification links, and missing-proof themes without a workspace login. The token is shown only when the link is created; generate a fresh link when you need to send another reviewer.
-New external review links require the launch checklist to be clear, including no unresolved critical-priority or blocked-verdict reviewer objections.
+New external review links require the launch checklist to be clear, including no unresolved critical-priority or blocked-verdict reviewer objections. Closing reviewer feedback requires a resolution note so the packet records what changed or which human-only proof remains outstanding.
 
 For provider-backed tool-loop execution, configure `VERCEL_OIDC_TOKEN` or `AI_GATEWAY_API_KEY`. Set `TRACERYX_MODEL` when you need a specific AI Gateway model. Without provider credentials, hosted production should fail closed instead of silently pretending that an LLM ran.
 

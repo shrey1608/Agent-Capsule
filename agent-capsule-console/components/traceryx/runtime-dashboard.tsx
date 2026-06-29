@@ -188,12 +188,18 @@ export function RuntimeDashboard({
   }
 
   async function updateFeedbackStatus(feedbackId: string, status: ReviewerFeedback["status"]) {
+    const existingFeedback = feedback.find((item) => item.id === feedbackId);
+    const resolution = feedbackResolutions[feedbackId]?.trim() || existingFeedback?.resolution?.trim() || "";
+    if (status === "resolved" && resolution.length < 8) {
+      setError("Add a resolution note before marking reviewer feedback resolved.");
+      return;
+    }
     setUpdatingFeedbackId(feedbackId);
     setError("");
     const response = await fetch("/api/traceryx/reviewer-feedback", {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id: feedbackId, status, resolution: feedbackResolutions[feedbackId] })
+      body: JSON.stringify({ id: feedbackId, status, resolution: resolution || undefined })
     });
     const payload = (await response.json()) as { feedback?: ReviewerFeedback; error?: string };
     setUpdatingFeedbackId("");
