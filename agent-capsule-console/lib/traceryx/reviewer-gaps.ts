@@ -54,6 +54,19 @@ type ReviewerGapThemeFeedback = {
   verdict?: "approve" | "needs-changes" | "blocked";
 };
 
+type ReviewerImprovementFeedback = ReviewerGapThemeFeedback & {
+  id: string;
+  company: string;
+  blocker: string;
+  requestedProof: string;
+  source?: "dashboard" | "external-review";
+  resolution?: string;
+  readinessScore?: number;
+  createdAt: string;
+  updatedAt?: string;
+  resolvedAt?: string;
+};
+
 export function isReviewerObjection(feedback: { verdict?: "approve" | "needs-changes" | "blocked" }) {
   return feedback.verdict !== "approve";
 }
@@ -100,4 +113,32 @@ export function summarizeResolvedReviewerImprovements(themes: ReturnType<typeof 
       ? `${theme.resolved} resolved with ${theme.open} still open.`
       : `${theme.resolved} resolved and no open objection remains.`
   }));
+}
+
+export function buildReviewerImprovementLedger(feedback: ReviewerImprovementFeedback[], options?: { includeReviewerDetail?: boolean }) {
+  return feedback
+    .filter((item) => item.status === "resolved" && isReviewerObjection(item) && Boolean(item.resolution?.trim()))
+    .sort((a, b) => (b.resolvedAt ?? b.updatedAt ?? b.createdAt).localeCompare(a.resolvedAt ?? a.updatedAt ?? a.createdAt))
+    .map((item) => {
+      const label = reviewerGapCategoryLabel(item.gapCategory);
+      return {
+        type: "reviewer-improvement" as const,
+        id: item.id,
+        gapCategory: item.gapCategory,
+        label,
+        reviewerRole: item.role,
+        source: item.source ?? "dashboard",
+        priority: item.priority,
+        verdict: item.verdict ?? "needs-changes",
+        requestedProof: item.requestedProof,
+        resolution: item.resolution?.trim() ?? "",
+        status: "resolved" as const,
+        readinessScore: item.readinessScore,
+        resolvedAt: item.resolvedAt ?? item.updatedAt ?? item.createdAt,
+        evidence: `Resolved ${label} objection with reviewer-visible resolution evidence.`,
+        company: options?.includeReviewerDetail ? item.company : undefined,
+        objection: options?.includeReviewerDetail ? item.blocker : undefined,
+        blocker: options?.includeReviewerDetail ? item.blocker : undefined
+      };
+    });
 }

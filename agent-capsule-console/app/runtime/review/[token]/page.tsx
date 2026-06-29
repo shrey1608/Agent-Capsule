@@ -97,6 +97,10 @@ export default async function ExternalReviewPage({ params }: { params: Promise<{
               {packet.reviewLoop.humanValidationRequired.map((item) => <div className="rounded-lg border bg-amber-50 p-3 text-sm text-amber-900" key={item}>{item}</div>)}
             </div>
           </div>
+          <div className="mt-4 grid gap-3">
+            <h3 className="text-sm font-semibold uppercase text-slate-500">Improvement ledger</h3>
+            {packet.reviewLoop.improvementLedger.length ? <div className="grid grid-cols-2 gap-3 max-lg:grid-cols-1">{packet.reviewLoop.improvementLedger.map((item) => <article className="rounded-lg border p-3" data-public-improvement={item.id} key={item.id}><div className="flex flex-wrap items-center justify-between gap-2"><strong>{item.label}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{formatLoopStatus(item.status)}</span></div><p className="mt-1 text-sm text-slate-600">{item.resolution}</p><small className="text-slate-500">Requested proof: {item.requestedProof}</small><div className="mt-2 flex flex-wrap gap-2"><span className="rounded-lg border px-2 py-1 text-xs font-semibold">Role: {formatLoopStatus(item.reviewerRole)}</span><span className="rounded-lg border px-2 py-1 text-xs font-semibold">Source: {formatLoopStatus(item.source)}</span></div></article>)}</div> : <p className="rounded-lg border border-dashed p-3 text-sm text-slate-500">No resolved objection has a resolution note yet.</p>}
+          </div>
         </section>
         <section className="rounded-lg border bg-white/85 p-5">
           <p className="font-mono text-xs font-semibold uppercase text-emerald-700">Evidence drill-down</p>

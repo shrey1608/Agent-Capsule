@@ -6,7 +6,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import { LineageFlow } from "@/components/traceryx/lineage-flow";
 import { buildReviewLaunchChecklist } from "@/lib/traceryx/review-readiness";
 import { buildNextReviewerTargets, summarizeReviewerCoverage } from "@/lib/traceryx/reviewer-coverage";
-import { isOpenReviewerObjection, reviewerGapCategories, reviewerGapCategoryLabel, summarizeResolvedReviewerImprovements, summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
+import { buildReviewerImprovementLedger, isOpenReviewerObjection, reviewerGapCategories, reviewerGapCategoryLabel, summarizeResolvedReviewerImprovements, summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
 import type { BoundaryPolicy, EvidencePacket, ReviewerFeedback, ReviewerShare, RuntimeRun, RuntimeScenario, RuntimeSession } from "@/lib/traceryx/types";
 
 type ReviewerShareSummary = Omit<ReviewerShare, "tokenHash">;
@@ -78,6 +78,7 @@ export function RuntimeDashboard({
   const launchChecklist = useMemo(() => buildReviewLaunchChecklist(runs, packets, feedback), [runs, packets, feedback]);
   const missingProofThemes = useMemo(() => summarizeReviewerGapThemes(feedback), [feedback]);
   const resolvedImprovements = useMemo(() => summarizeResolvedReviewerImprovements(missingProofThemes), [missingProofThemes]);
+  const improvementLedger = useMemo(() => buildReviewerImprovementLedger(feedback, { includeReviewerDetail: true }), [feedback]);
   const reviewerCoverage = useMemo(() => summarizeReviewerCoverage(feedback), [feedback]);
   const reviewerTargets = useMemo(() => buildNextReviewerTargets(reviewerCoverage), [reviewerCoverage]);
   const externalReviewReady = launchChecklist.every((item) => item.status === "ready");
@@ -308,6 +309,10 @@ export function RuntimeDashboard({
             <div className="mt-4 grid gap-3">
               <h3 className="text-lg font-semibold">Resolved improvements</h3>
               {resolvedImprovements.length ? <div className="grid grid-cols-3 gap-3 max-lg:grid-cols-1">{resolvedImprovements.map((item) => <article className="rounded-lg border p-4" data-dashboard-resolved-improvement={item.gapCategory} key={`${item.gapCategory}-${item.status}`}><div className="flex flex-wrap items-center justify-between gap-2"><strong>{item.label}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{formatReviewerStatus(item.status)}</span></div><p className="mt-2 text-sm text-slate-700">{item.resolved} resolved / {item.open} open</p><small className="text-slate-500">{item.proofPrompt}</small></article>)}</div> : <p className="rounded-lg border border-dashed p-4 text-slate-500">No resolved reviewer themes have been recorded yet.</p>}
+            </div>
+            <div className="mt-4 grid gap-3">
+              <h3 className="text-lg font-semibold">Improvement ledger</h3>
+              {improvementLedger.length ? <div className="grid grid-cols-2 gap-3 max-lg:grid-cols-1">{improvementLedger.map((item) => <article className="rounded-lg border p-4" data-dashboard-improvement={item.id} key={item.id}><div className="flex flex-wrap items-center justify-between gap-2"><strong>{item.company ?? item.label}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{formatReviewerStatus(item.status)}</span></div><p className="mt-2 text-sm text-slate-700">{item.resolution}</p><small className="text-slate-500">Requested proof: {item.requestedProof}</small>{item.objection ? <p className="mt-2 text-xs text-slate-500">Objection: {item.objection}</p> : null}<div className="mt-3 flex flex-wrap gap-2"><span className="rounded-lg border px-2 py-1 text-xs font-semibold">Area: {item.label}</span><span className="rounded-lg border px-2 py-1 text-xs font-semibold">Role: {formatReviewerStatus(item.reviewerRole)}</span><span className="rounded-lg border px-2 py-1 text-xs font-semibold">Source: {formatReviewerStatus(item.source)}</span></div></article>)}</div> : <p className="rounded-lg border border-dashed p-4 text-slate-500">No resolved objection has a resolution note yet.</p>}
             </div>
             <div className="mt-5 grid grid-cols-[.9fr_1.1fr] gap-4 max-lg:grid-cols-1">
               <div className="grid gap-3 rounded-lg border p-4">

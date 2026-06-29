@@ -6,7 +6,7 @@ import {
   listRuntimeRuns
 } from "@/lib/traceryx/store";
 import { buildReviewLaunchChecklist, summarizeScenarioCoverage } from "@/lib/traceryx/review-readiness";
-import { isOpenReviewerObjection, summarizeResolvedReviewerImprovements, summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
+import { buildReviewerImprovementLedger, isOpenReviewerObjection, summarizeResolvedReviewerImprovements, summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
 import { buildNextReviewerTargets, summarizeReviewerCoverage } from "@/lib/traceryx/reviewer-coverage";
 import type { ReviewerFeedback } from "@/lib/traceryx/types";
 
@@ -212,6 +212,7 @@ function buildReviewLoopSnapshot(input: {
       medium: openObjections.filter((item) => item.priority === "medium").length
     },
     resolvedImprovements: summarizeResolvedReviewerImprovements(input.missingProofThemes),
+    improvementLedger: buildReviewerImprovementLedger(input.feedback, { includeReviewerDetail: input.includeFeedbackDetail }),
     nextReviewerTargets: buildNextReviewerTargets(input.reviewerCoverage),
     nextActions: [...checklistActions, ...feedbackActions],
     humanValidationRequired: input.humanOnlyGaps
