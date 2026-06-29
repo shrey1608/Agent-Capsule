@@ -101,3 +101,56 @@ export function summarizePendingReviewerShares(
     respondedRoles
   };
 }
+
+export function buildReviewerShareLedger(
+  shares: Array<Pick<ReviewerShare, "id" | "label" | "targetRole" | "createdAt" | "disabledAt" | "expiresAt" | "lastViewedAt">>,
+  feedback: Array<Pick<ReviewerFeedback, "shareId" | "company" | "role" | "targetRole" | "verdict" | "readinessScore" | "source" | "status" | "createdAt">> = [],
+  options?: { includeResponseDetail?: boolean }
+) {
+  const nowMs = Date.now();
+  const responseByShareId = new Map<string, (typeof feedback)[number]>();
+  feedback.forEach((item) => {
+    if (item.shareId && !responseByShareId.has(item.shareId)) responseByShareId.set(item.shareId, item);
+  });
+  const links = shares.map((share) => {
+    const response = responseByShareId.get(share.id);
+    const status = share.disabledAt
+      ? "disabled"
+      : response
+        ? "responded"
+        : Date.parse(share.expiresAt) <= nowMs
+          ? "expired"
+          : "awaiting-response";
+    return {
+      shareId: share.id,
+      label: share.label,
+      targetRole: share.targetRole,
+      status,
+      responseRecorded: Boolean(response),
+      createdAt: share.createdAt,
+      expiresAt: share.expiresAt,
+      lastViewedAt: share.lastViewedAt,
+      disabledAt: share.disabledAt,
+      response: response && options?.includeResponseDetail !== false
+        ? {
+            company: response.company,
+            role: response.role,
+            targetRole: response.targetRole,
+            verdict: response.verdict ?? "needs-changes",
+            readinessScore: response.readinessScore ?? 3,
+            source: response.source ?? "external-review",
+            status: response.status,
+            createdAt: response.createdAt
+          }
+        : undefined
+    };
+  });
+  return {
+    totalLinks: links.length,
+    awaitingResponseLinks: links.filter((link) => link.status === "awaiting-response").length,
+    respondedLinks: links.filter((link) => link.responseRecorded).length,
+    disabledLinks: links.filter((link) => link.status === "disabled").length,
+    expiredLinks: links.filter((link) => link.status === "expired").length,
+    links
+  };
+}

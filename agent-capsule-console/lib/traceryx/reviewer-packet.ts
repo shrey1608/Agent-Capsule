@@ -9,7 +9,7 @@ import {
 import { buildReviewLaunchChecklist, summarizeScenarioCoverage } from "@/lib/traceryx/review-readiness";
 import { buildReviewerImprovementLedger, isOpenReviewerObjection, summarizeResolvedReviewerImprovements, summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
 import { buildNextReviewerTargets, reviewerRoleRubrics, summarizeReviewerCoverage } from "@/lib/traceryx/reviewer-coverage";
-import { summarizePendingReviewerShares } from "@/lib/traceryx/reviewer-share";
+import { buildReviewerShareLedger, summarizePendingReviewerShares } from "@/lib/traceryx/reviewer-share";
 import type { ReviewerFeedback } from "@/lib/traceryx/types";
 
 export async function buildReviewerPacket(orgId: string, options?: {
@@ -31,6 +31,10 @@ export async function buildReviewerPacket(orgId: string, options?: {
   const missingProofThemes = summarizeReviewerGapThemes(reviewerFeedback);
   const reviewerCoverage = summarizeReviewerCoverage(reviewerFeedback);
   const pendingReviewerInvitations = summarizePendingReviewerShares(reviewerShares, reviewerFeedback);
+  const includeFeedbackDetail = options?.includeFeedbackDetail !== false;
+  const reviewLinkLedger = buildReviewerShareLedger(reviewerShares, reviewerFeedback, {
+    includeResponseDetail: includeFeedbackDetail
+  });
   const scenarioCoverage = summarizeScenarioCoverage(runs);
   const launchChecklist = buildReviewLaunchChecklist(runs, evidencePackets, reviewerFeedback);
   const humanOnlyGaps = [
@@ -69,6 +73,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
       reviewerSignal: feedbackSummary,
       reviewerCoverage,
       pendingReviewerInvitations,
+      reviewLinkLedger,
       reviewerRubrics: reviewerRoleRubrics,
       missingProofThemes,
       scenarioCoverage,
@@ -78,11 +83,12 @@ export async function buildReviewerPacket(orgId: string, options?: {
       feedback: reviewerFeedback,
       reviewerCoverage,
       pendingReviewerInvitations,
+      reviewLinkLedger,
       reviewerRubrics: reviewerRoleRubrics,
       launchChecklist,
       missingProofThemes,
       humanOnlyGaps,
-      includeFeedbackDetail: options?.includeFeedbackDetail !== false
+      includeFeedbackDetail
     }),
     runs: runs.map((run) => {
       const evidencePacket = evidenceByRun.get(run.id);
@@ -166,6 +172,7 @@ function buildReviewLoopSnapshot(input: {
   feedback: ReviewerFeedback[];
   reviewerCoverage: ReturnType<typeof summarizeReviewerCoverage>;
   pendingReviewerInvitations: ReturnType<typeof summarizePendingReviewerShares>;
+  reviewLinkLedger: ReturnType<typeof buildReviewerShareLedger>;
   reviewerRubrics: typeof reviewerRoleRubrics;
   launchChecklist: ReturnType<typeof buildReviewLaunchChecklist>;
   missingProofThemes: ReturnType<typeof summarizeReviewerGapThemes>;
@@ -225,6 +232,7 @@ function buildReviewLoopSnapshot(input: {
     resolvedImprovements: summarizeResolvedReviewerImprovements(input.missingProofThemes),
     improvementLedger: buildReviewerImprovementLedger(input.feedback, { includeReviewerDetail: input.includeFeedbackDetail }),
     pendingReviewerInvitations: input.pendingReviewerInvitations,
+    reviewLinkLedger: input.reviewLinkLedger,
     reviewerRubrics: input.reviewerRubrics,
     nextReviewerTargets: buildNextReviewerTargets(input.reviewerCoverage, input.pendingReviewerInvitations),
     nextActions: [...checklistActions, ...feedbackActions],
