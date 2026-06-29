@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { getReviewerRoleRubric } from "@/lib/traceryx/reviewer-coverage";
 import { buildReviewerPacket } from "@/lib/traceryx/reviewer-packet";
 import { getReviewerShareByToken, recordReviewerShareView } from "@/lib/traceryx/store";
 
@@ -19,6 +20,7 @@ export async function GET(_request: Request, context: { params: Promise<{ token:
     shareId: share.id,
     label: share.label,
     targetRole: share.targetRole,
+    reviewerRubric: getReviewerRoleRubric(share.targetRole),
     expiresAt: share.expiresAt,
     generatedFor: "external-review-link" as const
   };

@@ -209,9 +209,15 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
     shareId: createdShareId,
     label: createSharePayload.share.label,
     targetRole: "startup-founder",
+    reviewerRubric: {
+      role: "startup-founder",
+      label: "Startup founder"
+    },
     generatedFor: "external-review-link"
   });
+  expect(publicPacket.shareContext.reviewerRubric.missingProofPrompts).toContain("Concrete VPC sidecar or SDK integration path for a first production agent.");
   expect(publicPacket.shareContext.tokenHash).toBeUndefined();
+  expect(JSON.stringify(publicPacket.shareContext)).not.toContain("token");
   expect(publicPacket.reviewerFeedback).toEqual([]);
   expect(publicPacket.generatedFrom.reviewerCoverage.missingRoles).toContain("Startup founder");
   expect(publicPacket.generatedFrom.pendingReviewerInvitations.activeLinks).toBeGreaterThanOrEqual(2);
