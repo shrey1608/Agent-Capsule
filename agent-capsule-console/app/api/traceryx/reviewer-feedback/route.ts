@@ -3,23 +3,12 @@ import { z } from "zod";
 
 import { requireRuntimeSession } from "@/lib/traceryx/auth";
 import { id } from "@/lib/traceryx/crypto";
-import { reviewerGapCategoryIds } from "@/lib/traceryx/reviewer-gaps";
+import { parseReviewerFeedbackInput } from "@/lib/traceryx/reviewer-feedback-input";
 import { listReviewerFeedback, saveReviewerFeedback, updateReviewerFeedback } from "@/lib/traceryx/store";
 import type { ReviewerFeedback } from "@/lib/traceryx/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const feedbackSchema = z.object({
-  role: z.enum(["startup-founder", "ciso-buyer", "platform-engineer", "security-reviewer", "procurement"]),
-  company: z.string().trim().min(2).max(120),
-  gapCategory: z.enum(reviewerGapCategoryIds).default("runtime-evidence"),
-  blocker: z.string().trim().min(8).max(700),
-  requestedProof: z.string().trim().min(4).max(500),
-  priority: z.enum(["critical", "high", "medium"]),
-  verdict: z.enum(["approve", "needs-changes", "blocked"]).default("needs-changes"),
-  readinessScore: z.coerce.number().int().min(1).max(5).default(3)
-});
 
 const feedbackUpdateSchema = z.object({
   id: z.string().min(1),
@@ -39,7 +28,7 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const session = await requireRuntimeSession();
-    const body = feedbackSchema.parse(await request.json());
+    const body = parseReviewerFeedbackInput(await request.json());
     const feedback: ReviewerFeedback = {
       id: id("fb"),
       orgId: session.orgId,

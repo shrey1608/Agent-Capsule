@@ -126,9 +126,9 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   const externalCompany = `Outside Buyer ${testInfo.project.name}-${Date.now()}`;
   await page.getByLabel("Company").fill(externalCompany);
   await page.getByLabel("Missing proof area").selectOption("integration-deployment");
-  await page.getByLabel("Blocker").fill("Need the review link to work without an internal dashboard login.");
-  await page.getByLabel("Requested proof").fill("Public review page and signed evidence verification.");
   await page.getByLabel("Verdict", { exact: true }).selectOption("approve");
+  await expect(page.getByLabel("Approval note")).toBeVisible();
+  await expect(page.getByLabel("Evidence inspected")).toBeVisible();
   await page.getByLabel("Readiness score", { exact: true }).fill("4");
   await page.getByRole("button", { name: "Submit feedback" }).click();
   await expect(page.getByText("Feedback recorded.")).toBeVisible();
@@ -137,7 +137,7 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(packetAfterExternalFeedback.generatedFrom.missingProofThemes.some((theme: { category: string }) => theme.category === "integration-deployment")).toBeFalsy();
   expect(packetAfterExternalFeedback.reviewLoop.openFeedback).toBe(0);
   expect(packetAfterExternalFeedback.reviewLoop.status).toBe("ready-for-next-review");
-  expect(packetAfterExternalFeedback.reviewerFeedback.some((item: { company: string; source?: string; gapCategory?: string; verdict?: string; readinessScore?: number }) => item.company === externalCompany && item.source === "external-review" && item.gapCategory === "integration-deployment" && item.verdict === "approve" && item.readinessScore === 4)).toBeTruthy();
+  expect(packetAfterExternalFeedback.reviewerFeedback.some((item: { company: string; source?: string; gapCategory?: string; verdict?: string; readinessScore?: number; blocker?: string; requestedProof?: string; priority?: string }) => item.company === externalCompany && item.source === "external-review" && item.gapCategory === "integration-deployment" && item.verdict === "approve" && item.readinessScore === 4 && item.priority === "medium" && item.blocker === "Approved after reviewing the external TracerYX evidence." && item.requestedProof === "Reviewer reported no blocking missing proof in this review round.")).toBeTruthy();
   const approvedFeedbackShareResponse = await page.request.post("/api/traceryx/reviewer-share");
   expect(approvedFeedbackShareResponse.ok()).toBeTruthy();
   const highNeedsChangesResponse = await page.request.post("/api/traceryx/reviewer-feedback", {
