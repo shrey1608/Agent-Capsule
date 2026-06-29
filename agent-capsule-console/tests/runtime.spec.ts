@@ -88,6 +88,7 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.getByRole("heading", { name: "Improvement ledger" })).toBeVisible();
   await expect(page.locator(`[data-dashboard-improvement="${saveFeedbackPayload.feedback.id}"]`).getByText(resolution)).toBeVisible();
   await expect(page.locator(`[data-dashboard-improvement="${saveFeedbackPayload.feedback.id}"]`).getByText("Objection: Need proof that blocked tool calls are persisted for security review.")).toBeVisible();
+  await expect(page.getByLabel("Review persona")).toHaveValue("startup-founder");
   await expect(page.getByRole("link", { name: "Download reviewer packet" })).toBeVisible();
   const reviewerPacketResponse = await page.request.get("/api/traceryx/reviewer-packet");
   expect(reviewerPacketResponse.ok()).toBeTruthy();
@@ -123,15 +124,19 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(createShareResponse.ok()).toBeTruthy();
   const createSharePayload = await createShareResponse.json();
   const createdShareId = createSharePayload.share.id;
+  expect(createSharePayload.share.targetRole).toBe("startup-founder");
   const externalReviewHref = createSharePayload.reviewPath;
   const createdShare = page.locator(`[data-share-id="${createdShareId}"]`);
+  await expect(createdShare.getByText("Target: Startup founder")).toBeVisible();
   const externalReviewLink = createdShare.getByRole("link", { name: "Open external review link" });
   await expect(externalReviewLink).toBeVisible();
   expect(externalReviewHref).toMatch(/\/runtime\/review\//);
   const shareList = await (await page.request.get("/api/traceryx/reviewer-share")).json();
   expect(shareList.shares.find((share: { id: string }) => share.id === createdShareId).tokenHash).toBeUndefined();
+  expect(shareList.shares.find((share: { id: string }) => share.id === createdShareId).targetRole).toBe("startup-founder");
   await page.goto(externalReviewHref!);
   await expect(page.getByRole("heading", { name: "External TracerYX review" })).toBeVisible();
+  await expect(page.getByText("Target reviewer: startup founder")).toBeVisible();
   await expect(page.getByText("Allowed run").first()).toBeVisible();
   await expect(page.getByText("Containment run").first()).toBeVisible();
   await expect(page.getByText("Compliance mapping").first()).toBeVisible();
@@ -176,7 +181,7 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(publicPacket.reviewLoop.improvementLedger.some((item: { company?: string; objection?: string; blocker?: string; requestedProof: string; resolution: string; gapCategory?: string; status: string }) => item.company === undefined && item.objection === undefined && item.blocker === undefined && item.gapCategory === "compliance-mapping" && item.requestedProof === "Show a signed evidence packet and public verification URL." && item.resolution === resolution && item.status === "resolved")).toBeTruthy();
   expect(publicPacket.runs.some((run: { evidence?: { downloadPath?: string | null } | null }) => run.evidence?.downloadPath)).toBeFalsy();
   const externalCompany = `Outside Buyer ${testInfo.project.name}-${Date.now()}`;
-  await page.getByLabel("Reviewer role").selectOption("startup-founder");
+  await expect(page.getByLabel("Reviewer role")).toHaveValue("startup-founder");
   await page.getByLabel("Company").fill(externalCompany);
   await page.getByLabel("Missing proof area").selectOption("integration-deployment");
   await expect(page.getByLabel("Objection priority")).toBeVisible();

@@ -220,6 +220,7 @@ export type ReviewerShare = {
   createdByUserId: string;
   label: string;
   tokenHash: string;
+  targetRole?: ReviewerRole;
   createdAt: string;
   expiresAt: string;
   lastViewedAt?: string;

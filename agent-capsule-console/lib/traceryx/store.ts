@@ -281,6 +281,7 @@ export async function createReviewerShare(input: {
   orgId: string;
   createdByUserId: string;
   label?: string;
+  targetRole?: ReviewerRole;
   expiresInDays?: number;
 }) {
   const token = randomToken();
@@ -293,6 +294,7 @@ export async function createReviewerShare(input: {
       createdByUserId: input.createdByUserId,
       label: input.label?.trim() || `External review ${createdAt.slice(0, 10)}`,
       tokenHash: sha256(token),
+      targetRole: input.targetRole,
       createdAt,
       expiresAt: new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000).toISOString()
     };

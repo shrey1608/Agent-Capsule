@@ -3,6 +3,7 @@
 import { Send } from "lucide-react";
 import { useState } from "react";
 
+import { reviewerCoverageRoles } from "@/lib/traceryx/reviewer-coverage";
 import { reviewerGapCategories, reviewerGapCategoryLabel } from "@/lib/traceryx/reviewer-gaps";
 import type { ReviewerFeedback } from "@/lib/traceryx/types";
 
@@ -18,7 +19,7 @@ type PublicReviewReceipt = {
   createdAt: string;
 };
 
-export function PublicReviewForm({ token }: { token: string }) {
+export function PublicReviewForm({ token, targetRole }: { token: string; targetRole?: ReviewerFeedback["role"] }) {
   const [form, setForm] = useState<{
     role: ReviewerFeedback["role"];
     company: string;
@@ -29,7 +30,7 @@ export function PublicReviewForm({ token }: { token: string }) {
     verdict: NonNullable<ReviewerFeedback["verdict"]>;
     readinessScore: number;
   }>({
-    role: "ciso-buyer",
+    role: targetRole ?? "ciso-buyer",
     company: "",
     gapCategory: "runtime-evidence",
     blocker: "",
@@ -68,7 +69,7 @@ export function PublicReviewForm({ token }: { token: string }) {
       <p className="font-mono text-xs font-semibold uppercase text-emerald-700">Reviewer response</p>
       <h2 className="mt-1 text-2xl font-semibold">Share approval or objections.</h2>
       <div className="mt-4 grid grid-cols-2 gap-3 max-md:grid-cols-1">
-        <label className="grid gap-1 text-sm font-semibold">Reviewer role<select className="h-10 rounded-lg border px-2" value={form.role} onChange={(event) => setForm((current) => ({ ...current, role: event.target.value as ReviewerFeedback["role"] }))}><option value="ciso-buyer">CISO buyer</option><option value="startup-founder">Startup founder</option><option value="platform-engineer">Agent-platform founder</option><option value="security-reviewer">Security reviewer</option><option value="procurement">Procurement</option></select></label>
+        <label className="grid gap-1 text-sm font-semibold">Reviewer role<select className="h-10 rounded-lg border px-2" value={form.role} onChange={(event) => setForm((current) => ({ ...current, role: event.target.value as ReviewerFeedback["role"] }))}>{reviewerCoverageRoles.map((role) => <option key={role.role} value={role.role}>{role.label}</option>)}</select></label>
         <label className="grid gap-1 text-sm font-semibold">Company<input className="h-10 rounded-lg border px-2" value={form.company} onChange={(event) => setForm((current) => ({ ...current, company: event.target.value }))} /></label>
         <label className="grid gap-1 text-sm font-semibold">{isApproval ? "Evidence area" : "Missing proof area"}<select className="h-10 rounded-lg border px-2" value={form.gapCategory} onChange={(event) => setForm((current) => ({ ...current, gapCategory: event.target.value as NonNullable<ReviewerFeedback["gapCategory"]> }))}>{reviewerGapCategories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}</select></label>
         {isApproval ? null : <label className="grid gap-1 text-sm font-semibold">Objection priority<select className="h-10 rounded-lg border px-2" value={form.priority} onChange={(event) => setForm((current) => ({ ...current, priority: event.target.value as ReviewerFeedback["priority"] }))}><option value="critical">critical</option><option value="high">high</option><option value="medium">medium</option></select></label>}

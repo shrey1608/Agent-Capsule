@@ -41,7 +41,7 @@ export default async function ExternalReviewPage({ params }: { params: Promise<{
       <section className="mx-auto grid w-[min(1180px,100%)] gap-4">
         <div className="rounded-lg border bg-white/85 p-5">
           <div className="flex items-start justify-between gap-3 max-md:grid">
-            <div><h2 className="text-2xl font-semibold">Review packet summary</h2><p className="mt-1 text-slate-600">{share.label} expires {formatDate(share.expiresAt)}.</p></div>
+            <div><h2 className="text-2xl font-semibold">Review packet summary</h2><p className="mt-1 text-slate-600">{share.label} expires {formatDate(share.expiresAt)}.</p>{share.targetRole ? <p className="mt-1 text-sm font-semibold text-emerald-700">Target reviewer: {formatLoopStatus(share.targetRole)}</p> : null}</div>
             <div className="flex flex-wrap gap-2">
               <a className="inline-flex h-10 items-center gap-2 rounded-lg border px-4 font-semibold" href={`/api/traceryx/reviewer-share/${encodeURIComponent(token)}/packet`}><ArrowDownToLine size={16} />Download safe packet</a>
               <a className="inline-flex h-10 items-center gap-2 rounded-lg border px-4 font-semibold" href="/runtime/trust"><ShieldCheck size={16} />Verify public key</a>
@@ -113,7 +113,7 @@ export default async function ExternalReviewPage({ params }: { params: Promise<{
           <div className="rounded-lg border bg-white/85 p-5"><p className="font-mono text-xs font-semibold uppercase text-emerald-700">Controls</p><h2 className="mt-1 text-2xl font-semibold">What this packet can prove</h2><div className="mt-4 grid gap-3">{packet.reviewerChecklist.map((item) => <div className="flex gap-3 rounded-lg border p-3" key={item}><FileCheck2 className="mt-0.5 text-emerald-700" size={18} /><span className="text-sm text-slate-700">{item}</span></div>)}</div></div>
           <div className="rounded-lg border bg-white/85 p-5"><p className="font-mono text-xs font-semibold uppercase text-amber-700">Not claimed</p><h2 className="mt-1 text-2xl font-semibold">What still needs human proof</h2><div className="mt-4 grid gap-3">{packet.humanOnlyGaps.map((item) => <div className="rounded-lg border bg-amber-50 p-3 text-sm text-amber-900" key={item}>{item}</div>)}</div></div>
         </section>
-        <PublicReviewForm token={token} />
+        <PublicReviewForm token={token} targetRole={share.targetRole} />
       </section>
     </main>
   );

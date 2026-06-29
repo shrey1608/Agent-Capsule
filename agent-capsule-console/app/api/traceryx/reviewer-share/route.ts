@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 
 const shareSchema = z.object({
   label: z.string().trim().min(2).max(120).optional(),
+  targetRole: z.enum(["startup-founder", "ciso-buyer", "platform-engineer", "security-reviewer", "procurement"]).optional(),
   expiresInDays: z.number().int().min(1).max(90).optional()
 });
 
@@ -48,6 +49,7 @@ export async function POST(request: Request) {
       orgId: session.orgId,
       createdByUserId: session.userId,
       label: body.label,
+      targetRole: body.targetRole,
       expiresInDays: body.expiresInDays
     });
     return NextResponse.json({ share: publicReviewerShare(share), reviewPath: `/runtime/review/${token}` });

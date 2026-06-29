@@ -5,7 +5,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { LineageFlow } from "@/components/traceryx/lineage-flow";
 import { buildReviewLaunchChecklist } from "@/lib/traceryx/review-readiness";
-import { buildNextReviewerTargets, summarizeReviewerCoverage } from "@/lib/traceryx/reviewer-coverage";
+import { buildNextReviewerTargets, reviewerCoverageRoles, summarizeReviewerCoverage } from "@/lib/traceryx/reviewer-coverage";
 import { buildReviewerImprovementLedger, isOpenReviewerObjection, reviewerGapCategories, reviewerGapCategoryLabel, summarizeResolvedReviewerImprovements, summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
 import type { BoundaryPolicy, EvidencePacket, ReviewerFeedback, ReviewerShare, RuntimeRun, RuntimeScenario, RuntimeSession } from "@/lib/traceryx/types";
 
@@ -50,6 +50,7 @@ export function RuntimeDashboard({
   const [feedback, setFeedback] = useState(initialFeedback);
   const [shares, setShares] = useState<ReviewerShareSummary[]>(initialShares);
   const [shareLinks, setShareLinks] = useState<Record<string, string>>({});
+  const [shareTargetRole, setShareTargetRole] = useState<ReviewerFeedback["role"]>("startup-founder");
   const [feedbackResolutions, setFeedbackResolutions] = useState<Record<string, string>>({});
   const [feedbackForm, setFeedbackForm] = useState<{
     role: ReviewerFeedback["role"];
@@ -159,7 +160,11 @@ export function RuntimeDashboard({
     const response = await fetch("/api/traceryx/reviewer-share", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ label: `External review ${formatRuntimeDate(new Date().toISOString())}`, expiresInDays: 14 })
+      body: JSON.stringify({
+        label: `${reviewerRoleLabel(shareTargetRole)} review ${formatRuntimeDate(new Date().toISOString())}`,
+        targetRole: shareTargetRole,
+        expiresInDays: 14
+      })
     });
     const payload = (await response.json()) as { share?: ReviewerShareSummary; reviewPath?: string; error?: string };
     setCreatingShare(false);
@@ -281,6 +286,7 @@ export function RuntimeDashboard({
                 <h2 className="text-2xl font-semibold">Founder and enterprise readiness</h2>
               </div>
               <div className="flex flex-wrap justify-end gap-2">
+                <label className="grid gap-1 text-xs font-semibold text-slate-500">Review persona<select className="h-10 rounded-lg border px-2 text-sm text-slate-950" value={shareTargetRole} onChange={(event) => setShareTargetRole(event.target.value as ReviewerFeedback["role"])}>{reviewerCoverageRoles.map((role) => <option key={role.role} value={role.role}>{role.label}</option>)}</select></label>
                 <button className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold disabled:opacity-60" onClick={createExternalReviewLink} disabled={!hydrated || creatingShare || !externalReviewReady}><Link2 size={16} />{creatingShare ? "Creating link" : "Create external review link"}</button>
                 <a className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold" href="/api/traceryx/reviewer-packet"><ArrowDownToLine size={16} />Download reviewer packet</a>
                 <span className="inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-sm font-semibold"><ListChecks size={16} />{readiness.filter((item) => item.status === "ready").length}/{readiness.length} ready</span>
@@ -333,7 +339,7 @@ export function RuntimeDashboard({
             </div>
             <div className="mt-5 grid gap-3">
               <h3 className="text-lg font-semibold">External review links</h3>
-              {shares.length ? shares.slice(0, 4).map((share) => <article className="rounded-lg border p-4" data-share-id={share.id} key={share.id}><div className="flex flex-wrap items-center justify-between gap-3"><div><strong>{share.label}</strong><p className="text-xs text-slate-500">{share.disabledAt ? `Disabled ${formatRuntimeDate(share.disabledAt)}` : `Expires ${formatRuntimeDate(share.expiresAt)}`}{share.lastViewedAt ? ` - last viewed ${formatRuntimeDate(share.lastViewedAt)}` : ""}</p></div><div className="flex flex-wrap items-center gap-2">{share.disabledAt ? <span className="rounded-lg border px-3 py-2 text-xs font-semibold text-red-700">Disabled</span> : shareLinks[share.id] ? <a className="inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-sm font-semibold text-emerald-700" href={shareLinks[share.id]}><ExternalLink size={15} />Open external review link</a> : <span className="rounded-lg border px-3 py-2 text-xs text-slate-500">Generate a new link to reveal its token.</span>}{share.disabledAt ? null : <button className="h-9 rounded-lg border px-3 text-sm font-semibold disabled:opacity-60" onClick={() => disableExternalReviewLink(share.id)} disabled={!hydrated || updatingShareId === share.id}>{updatingShareId === share.id ? "Disabling" : "Disable review link"}</button>}</div></div></article>) : <p className="rounded-lg border border-dashed p-4 text-slate-500">No external review links created yet.</p>}
+              {shares.length ? shares.slice(0, 4).map((share) => <article className="rounded-lg border p-4" data-share-id={share.id} key={share.id}><div className="flex flex-wrap items-center justify-between gap-3"><div><strong>{share.label}</strong><p className="text-xs text-slate-500">Target: {reviewerRoleLabel(share.targetRole)} - {share.disabledAt ? `Disabled ${formatRuntimeDate(share.disabledAt)}` : `Expires ${formatRuntimeDate(share.expiresAt)}`}{share.lastViewedAt ? ` - last viewed ${formatRuntimeDate(share.lastViewedAt)}` : ""}</p></div><div className="flex flex-wrap items-center gap-2">{share.disabledAt ? <span className="rounded-lg border px-3 py-2 text-xs font-semibold text-red-700">Disabled</span> : shareLinks[share.id] ? <a className="inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-sm font-semibold text-emerald-700" href={shareLinks[share.id]}><ExternalLink size={15} />Open external review link</a> : <span className="rounded-lg border px-3 py-2 text-xs text-slate-500">Generate a new link to reveal its token.</span>}{share.disabledAt ? null : <button className="h-9 rounded-lg border px-3 text-sm font-semibold disabled:opacity-60" onClick={() => disableExternalReviewLink(share.id)} disabled={!hydrated || updatingShareId === share.id}>{updatingShareId === share.id ? "Disabling" : "Disable review link"}</button>}</div></div></article>) : <p className="rounded-lg border border-dashed p-4 text-slate-500">No external review links created yet.</p>}
             </div>
           </section>
 
@@ -472,6 +478,10 @@ function lines(value: string) {
 
 function formatReviewerStatus(value: string) {
   return value.replaceAll("-", " ");
+}
+
+function reviewerRoleLabel(role?: ReviewerFeedback["role"]) {
+  return reviewerCoverageRoles.find((item) => item.role === role)?.label ?? "Unassigned reviewer";
 }
 
 function formatRuntimeDate(value: string) {
