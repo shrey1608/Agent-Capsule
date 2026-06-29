@@ -23,6 +23,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
   ]);
   const evidenceByRun = new Map(evidencePackets.map((packet) => [packet.runId, packet]));
   const feedbackSummary = summarizeReviewerFeedback(reviewerFeedback);
+  const openReviewSignals = reviewerFeedback.filter((item) => item.status !== "resolved");
   const openReviewerObjections = reviewerFeedback.filter(isOpenReviewerObjection);
   const missingProofThemes = summarizeReviewerGapThemes(reviewerFeedback);
   const reviewerCoverage = summarizeReviewerCoverage(reviewerFeedback);
@@ -57,7 +58,8 @@ export async function buildReviewerPacket(orgId: string, options?: {
       runs: runs.length,
       evidencePackets: evidencePackets.length,
       reviewerFeedback: reviewerFeedback.length,
-      openFeedback: reviewerFeedback.filter((item) => item.status !== "resolved").length,
+      openFeedback: openReviewSignals.length,
+      openReviewSignals: openReviewSignals.length,
       openReviewerObjections: openReviewerObjections.length,
       resolvedFeedback: reviewerFeedback.filter((item) => item.status === "resolved").length,
       reviewerSignal: feedbackSummary,
@@ -199,7 +201,9 @@ function buildReviewLoopSnapshot(input: {
     status,
     readyForNextExternalReview,
     openFeedback: openObjections.length,
+    openObjections: openObjections.length,
     criticalOpenFeedback: criticalOpenFeedback.length,
+    criticalOpenObjections: criticalOpenFeedback.length,
     resolvedFeedback: input.feedback.filter((item) => item.status === "resolved").length,
     unresolvedByPriority: {
       critical: openObjections.filter((item) => item.priority === "critical").length,

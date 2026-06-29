@@ -90,7 +90,10 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(reviewerPacket.schema).toBe("traceryx.reviewer_packet.v1");
   expect(reviewerPacket.generatedFrom.runs).toBeGreaterThan(1);
   expect(reviewerPacket.generatedFrom.resolvedFeedback).toBeGreaterThan(0);
+  expect(reviewerPacket.generatedFrom.openReviewSignals).toBe(0);
   expect(reviewerPacket.generatedFrom.openReviewerObjections).toBe(0);
+  expect(reviewerPacket.reviewLoop.openObjections).toBe(0);
+  expect(reviewerPacket.reviewLoop.criticalOpenObjections).toBe(0);
   expect(reviewerPacket.generatedFrom.reviewerSignal.blockedCount).toBeGreaterThan(0);
   expect(reviewerPacket.generatedFrom.reviewerSignal.averageReadinessScore).toBeGreaterThan(0);
   expect(reviewerPacket.generatedFrom.reviewerCoverage.requiredRoles).toBe(5);
@@ -180,11 +183,13 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(publicReviewReceipt.getByText("4/5")).toBeVisible();
   await expect(publicReviewReceipt.getByText("external review")).toBeVisible();
   const packetAfterExternalFeedback = await (await page.request.get("/api/traceryx/reviewer-packet")).json();
-  expect(packetAfterExternalFeedback.generatedFrom.openFeedback).toBeGreaterThan(0);
+  expect(packetAfterExternalFeedback.generatedFrom.openReviewSignals).toBeGreaterThan(0);
+  expect(packetAfterExternalFeedback.generatedFrom.openFeedback).toBe(packetAfterExternalFeedback.generatedFrom.openReviewSignals);
   expect(packetAfterExternalFeedback.generatedFrom.openReviewerObjections).toBe(0);
   expect(packetAfterExternalFeedback.generatedFrom.reviewerSignal.approvalCount).toBeGreaterThan(0);
   expect(packetAfterExternalFeedback.generatedFrom.missingProofThemes.some((theme: { category: string }) => theme.category === "integration-deployment")).toBeFalsy();
-  expect(packetAfterExternalFeedback.reviewLoop.openFeedback).toBe(0);
+  expect(packetAfterExternalFeedback.reviewLoop.openObjections).toBe(0);
+  expect(packetAfterExternalFeedback.reviewLoop.openFeedback).toBe(packetAfterExternalFeedback.reviewLoop.openObjections);
   expect(packetAfterExternalFeedback.reviewLoop.status).toBe("ready-for-next-review");
   expect(packetAfterExternalFeedback.generatedFrom.reviewerCoverage.coveredRoles).toBeGreaterThan(1);
   expect(packetAfterExternalFeedback.generatedFrom.reviewerCoverage.externalCoveredRoles).toBeGreaterThan(0);
@@ -214,7 +219,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(blockedByHighFeedbackPayload.checklist.some((item: { id: string; status: string }) => item.id === "substantive-objections" && item.status === "missing")).toBeTruthy();
   const packetWithHighFeedback = await (await page.request.get("/api/traceryx/reviewer-packet")).json();
   expect(packetWithHighFeedback.generatedFrom.missingProofThemes.some((theme: { category: string; total: number; open: number }) => theme.category === "integration-deployment" && theme.total > 0 && theme.open > 0)).toBeTruthy();
-  expect(packetWithHighFeedback.reviewLoop.openFeedback).toBeGreaterThan(0);
+  expect(packetWithHighFeedback.reviewLoop.openObjections).toBeGreaterThan(0);
+  expect(packetWithHighFeedback.reviewLoop.openFeedback).toBe(packetWithHighFeedback.reviewLoop.openObjections);
   const resolvedHighFeedbackResponse = await page.request.patch("/api/traceryx/reviewer-feedback", {
     data: {
       id: highNeedsChangesPayload.feedback.id,
@@ -248,6 +254,7 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   const packetWithCriticalFeedback = await (await page.request.get("/api/traceryx/reviewer-packet")).json();
   expect(packetWithCriticalFeedback.reviewLoop.status).toBe("blocked-by-reviewer-feedback");
   expect(packetWithCriticalFeedback.reviewLoop.readyForNextExternalReview).toBe(false);
+  expect(packetWithCriticalFeedback.reviewLoop.criticalOpenObjections).toBeGreaterThan(0);
   expect(packetWithCriticalFeedback.reviewLoop.nextActions.some((action: { priority: string; gapCategory?: string }) => action.priority === "critical" && action.gapCategory === "confidential-compute")).toBeTruthy();
   const resolvedCriticalResponse = await page.request.patch("/api/traceryx/reviewer-feedback", {
     data: {
