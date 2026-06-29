@@ -5,6 +5,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { LineageFlow } from "@/components/traceryx/lineage-flow";
 import { buildReviewLaunchChecklist } from "@/lib/traceryx/review-readiness";
+import { buildNextReviewerTargets, summarizeReviewerCoverage } from "@/lib/traceryx/reviewer-coverage";
 import { isOpenReviewerObjection, reviewerGapCategories, reviewerGapCategoryLabel, summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
 import type { BoundaryPolicy, EvidencePacket, ReviewerFeedback, ReviewerShare, RuntimeRun, RuntimeScenario, RuntimeSession } from "@/lib/traceryx/types";
 
@@ -76,6 +77,8 @@ export function RuntimeDashboard({
   const readiness = useMemo(() => buildReadiness(runs, packets, feedback), [runs, packets, feedback]);
   const launchChecklist = useMemo(() => buildReviewLaunchChecklist(runs, packets, feedback), [runs, packets, feedback]);
   const missingProofThemes = useMemo(() => summarizeReviewerGapThemes(feedback), [feedback]);
+  const reviewerCoverage = useMemo(() => summarizeReviewerCoverage(feedback), [feedback]);
+  const reviewerTargets = useMemo(() => buildNextReviewerTargets(reviewerCoverage), [reviewerCoverage]);
   const externalReviewReady = launchChecklist.every((item) => item.status === "ready");
 
   async function startRun() {
@@ -287,6 +290,16 @@ export function RuntimeDashboard({
               {launchChecklist.map((item) => <article className="rounded-lg border p-4" key={item.id}><strong>{item.label}</strong><p className={item.status === "ready" ? "text-emerald-700" : "text-red-700"}>{item.status}</p><small className="text-slate-500">{item.detail}</small></article>)}
             </div>
             <div className="mt-4 grid gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-lg font-semibold">Reviewer targets</h3>
+                <div className="flex flex-wrap gap-2">
+                  <span className="rounded-lg border px-3 py-2 text-sm font-semibold">{reviewerCoverage.coveredRoles}/{reviewerCoverage.requiredRoles} roles covered</span>
+                  <span className="rounded-lg border px-3 py-2 text-sm font-semibold">{reviewerCoverage.externalCoveredRoles}/{reviewerCoverage.requiredRoles} external roles covered</span>
+                </div>
+              </div>
+              {reviewerTargets.length ? <div className="grid grid-cols-3 gap-3 max-lg:grid-cols-1">{reviewerTargets.map((target) => <article className="rounded-lg border p-4" data-dashboard-reviewer-target={target.role} key={target.role}><div className="flex flex-wrap items-center justify-between gap-2"><strong>{target.label}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{formatReviewerStatus(target.status)}</span></div><p className="mt-2 text-sm text-slate-700">{target.reason}</p><small className="text-slate-500">{target.requestedProof}</small></article>)}</div> : <p className="rounded-lg border border-dashed p-4 text-slate-500">All required reviewer roles have external signals and no open objections.</p>}
+            </div>
+            <div className="mt-4 grid gap-3">
               <h3 className="text-lg font-semibold">Missing proof themes</h3>
               {missingProofThemes.length ? <div className="grid grid-cols-3 gap-3 max-lg:grid-cols-1">{missingProofThemes.map((theme) => <article className="rounded-lg border p-4" data-gap-category={theme.category} key={theme.category}><strong>{theme.label}</strong><p className={theme.open ? "text-amber-700" : "text-emerald-700"}>{theme.open} open / {theme.total} total</p><small className="text-slate-500">{theme.proofPrompt}</small>{theme.roles.length ? <p className="mt-2 text-xs text-slate-500">Roles: {theme.roles.join(", ")}</p> : null}</article>)}</div> : <p className="rounded-lg border border-dashed p-4 text-slate-500">No structured missing proof themes yet.</p>}
             </div>
@@ -443,6 +456,10 @@ function buildReadiness(runs: RuntimeRun[], packets: EvidencePacket[], feedback:
 
 function lines(value: string) {
   return value.split(/\r?\n|,/).map((line) => line.trim()).filter(Boolean);
+}
+
+function formatReviewerStatus(value: string) {
+  return value.replaceAll("-", " ");
 }
 
 function formatRuntimeDate(value: string) {

@@ -21,6 +21,9 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
 
   await expect(page).toHaveURL(/\/runtime\/dashboard/, { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: /Watch, contain, and prove/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Reviewer targets" })).toBeVisible();
+  await expect(page.getByText("0/5 external roles covered")).toBeVisible();
+  await expect(page.locator('[data-dashboard-reviewer-target="startup-founder"]').getByText("missing", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /Run protected agent/ }).click();
 
   await expect(page.getByText("Download packet")).toBeVisible({ timeout: 20_000 });
@@ -65,6 +68,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await savedFeedback.getByPlaceholder("Resolution note").fill(resolution);
   await savedFeedback.getByRole("button", { name: "Mark resolved" }).click();
   await expect(savedFeedback.getByText(`Resolution: ${resolution}`)).toBeVisible();
+  await expect(page.getByText("1/5 roles covered")).toBeVisible();
+  await expect(page.locator('[data-dashboard-reviewer-target="ciso-buyer"]').getByText("needs external review", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Download reviewer packet" })).toBeVisible();
   const reviewerPacketResponse = await page.request.get("/api/traceryx/reviewer-packet");
   expect(reviewerPacketResponse.ok()).toBeTruthy();
@@ -228,6 +233,9 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(shareAfterResolutionResponse.ok()).toBeTruthy();
 
   await page.goto("/runtime/dashboard");
+  await expect(page.getByText("1/5 external roles covered")).toBeVisible();
+  await expect(page.locator('[data-dashboard-reviewer-target="startup-founder"]')).toHaveCount(0);
+  await expect(page.locator('[data-dashboard-reviewer-target="procurement"]').getByText("needs external review", { exact: true })).toBeVisible();
   const createdShareAfterReload = page.locator(`[data-share-id="${createdShareId}"]`);
   await expect(createdShareAfterReload).toBeVisible();
   const disableShareResponsePromise = page.waitForResponse((response) => response.url().includes("/api/traceryx/reviewer-share") && response.request().method() === "PATCH");
