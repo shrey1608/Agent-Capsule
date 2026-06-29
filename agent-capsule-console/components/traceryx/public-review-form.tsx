@@ -3,8 +3,20 @@
 import { Send } from "lucide-react";
 import { useState } from "react";
 
-import { reviewerGapCategories } from "@/lib/traceryx/reviewer-gaps";
+import { reviewerGapCategories, reviewerGapCategoryLabel } from "@/lib/traceryx/reviewer-gaps";
 import type { ReviewerFeedback } from "@/lib/traceryx/types";
+
+type PublicReviewReceipt = {
+  role: ReviewerFeedback["role"];
+  company: string;
+  gapCategory?: ReviewerFeedback["gapCategory"];
+  priority: ReviewerFeedback["priority"];
+  verdict: NonNullable<ReviewerFeedback["verdict"]>;
+  readinessScore: number;
+  status: ReviewerFeedback["status"];
+  source: NonNullable<ReviewerFeedback["source"]>;
+  createdAt: string;
+};
 
 export function PublicReviewForm({ token }: { token: string }) {
   const [form, setForm] = useState<{
@@ -28,22 +40,25 @@ export function PublicReviewForm({ token }: { token: string }) {
   });
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [error, setError] = useState("");
+  const [receipt, setReceipt] = useState<PublicReviewReceipt | null>(null);
   const isApproval = form.verdict === "approve";
 
   async function submit() {
     setStatus("saving");
     setError("");
+    setReceipt(null);
     const response = await fetch(`/api/traceryx/reviewer-share/${encodeURIComponent(token)}/feedback`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(form)
     });
-    const payload = (await response.json()) as { error?: string };
+    const payload = (await response.json()) as { receipt?: PublicReviewReceipt; error?: string };
     if (!response.ok) {
       setStatus("error");
       setError(payload.error ?? "Feedback submission failed.");
       return;
     }
+    setReceipt(payload.receipt ?? null);
     setStatus("saved");
     setForm((current) => ({ ...current, blocker: "", requestedProof: "" }));
   }
@@ -63,8 +78,16 @@ export function PublicReviewForm({ token }: { token: string }) {
         <label className="col-span-2 grid gap-1 text-sm font-semibold max-md:col-span-1">{isApproval ? "Approval note" : "Blocker"}<textarea className="min-h-28 rounded-lg border p-2" placeholder={isApproval ? "Optional" : ""} value={form.blocker} onChange={(event) => setForm((current) => ({ ...current, blocker: event.target.value }))} /></label>
       </div>
       <button className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-slate-950 px-4 font-semibold text-white disabled:opacity-60" onClick={submit} disabled={status === "saving"}><Send size={16} />{status === "saving" ? "Saving feedback" : "Submit feedback"}</button>
-      {status === "saved" ? <p className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-800">Feedback recorded. The product team can now see this review signal in the runtime workspace.</p> : null}
+      {status === "saved" ? <div className="mt-3 grid gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-900"><p>Feedback recorded. The product team can now see this review signal in the runtime workspace.</p>{receipt ? <div className="grid grid-cols-4 gap-2 rounded-lg border bg-white/75 p-3 text-sm max-lg:grid-cols-2 max-sm:grid-cols-1" data-public-review-receipt><ReceiptMetric label="Company" value={receipt.company} /><ReceiptMetric label="Role" value={formatReviewValue(receipt.role)} /><ReceiptMetric label="Verdict" value={formatReviewValue(receipt.verdict)} /><ReceiptMetric label="Score" value={`${receipt.readinessScore}/5`} /><ReceiptMetric label="Area" value={reviewerGapCategoryLabel(receipt.gapCategory)} /><ReceiptMetric label="Priority" value={receipt.priority} /><ReceiptMetric label="Status" value={receipt.status} /><ReceiptMetric label="Source" value={formatReviewValue(receipt.source)} /></div> : null}</div> : null}
       {status === "error" ? <p className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">{error}</p> : null}
     </section>
   );
+}
+
+function ReceiptMetric({ label, value }: { label: string; value: string }) {
+  return <div className="grid min-h-16 content-between rounded-lg border bg-white p-2"><span className="text-xs font-semibold uppercase text-slate-500">{label}</span><strong className="text-sm">{value}</strong></div>;
+}
+
+function formatReviewValue(value: string) {
+  return value.replaceAll("-", " ");
 }

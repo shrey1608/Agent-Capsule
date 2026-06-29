@@ -155,6 +155,12 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await page.getByLabel("Readiness score", { exact: true }).fill("4");
   await page.getByRole("button", { name: "Submit feedback" }).click();
   await expect(page.getByText("Feedback recorded.")).toBeVisible();
+  const publicReviewReceipt = page.locator("[data-public-review-receipt]");
+  await expect(publicReviewReceipt.getByText(externalCompany)).toBeVisible();
+  await expect(publicReviewReceipt.getByText("startup founder")).toBeVisible();
+  await expect(publicReviewReceipt.getByText("approve")).toBeVisible();
+  await expect(publicReviewReceipt.getByText("4/5")).toBeVisible();
+  await expect(publicReviewReceipt.getByText("external review")).toBeVisible();
   const packetAfterExternalFeedback = await (await page.request.get("/api/traceryx/reviewer-packet")).json();
   expect(packetAfterExternalFeedback.generatedFrom.reviewerSignal.approvalCount).toBeGreaterThan(0);
   expect(packetAfterExternalFeedback.generatedFrom.missingProofThemes.some((theme: { category: string }) => theme.category === "integration-deployment")).toBeFalsy();
