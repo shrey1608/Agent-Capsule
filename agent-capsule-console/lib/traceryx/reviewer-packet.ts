@@ -6,7 +6,7 @@ import {
   listRuntimeRuns
 } from "@/lib/traceryx/store";
 import { buildReviewLaunchChecklist, summarizeScenarioCoverage } from "@/lib/traceryx/review-readiness";
-import { isOpenReviewerObjection, summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
+import { isOpenReviewerObjection, summarizeResolvedReviewerImprovements, summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
 import { buildNextReviewerTargets, summarizeReviewerCoverage } from "@/lib/traceryx/reviewer-coverage";
 import type { ReviewerFeedback } from "@/lib/traceryx/types";
 
@@ -204,19 +204,7 @@ function buildReviewLoopSnapshot(input: {
       high: openObjections.filter((item) => item.priority === "high").length,
       medium: openObjections.filter((item) => item.priority === "medium").length
     },
-    resolvedImprovements: input.missingProofThemes.filter((theme) => theme.resolved > 0).map((theme) => ({
-      type: "missing-proof-theme" as const,
-      gapCategory: theme.category,
-      label: theme.label,
-      proofPrompt: theme.proofPrompt,
-      total: theme.total,
-      resolved: theme.resolved,
-      open: theme.open,
-      status: theme.open > 0 ? "partially-resolved" : "resolved",
-      evidence: theme.open > 0
-        ? `${theme.resolved} resolved with ${theme.open} still open.`
-        : `${theme.resolved} resolved and no open blocker remains.`
-    })),
+    resolvedImprovements: summarizeResolvedReviewerImprovements(input.missingProofThemes),
     nextReviewerTargets: buildNextReviewerTargets(input.reviewerCoverage),
     nextActions: [...checklistActions, ...feedbackActions],
     humanValidationRequired: input.humanOnlyGaps

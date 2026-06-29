@@ -6,7 +6,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import { LineageFlow } from "@/components/traceryx/lineage-flow";
 import { buildReviewLaunchChecklist } from "@/lib/traceryx/review-readiness";
 import { buildNextReviewerTargets, summarizeReviewerCoverage } from "@/lib/traceryx/reviewer-coverage";
-import { isOpenReviewerObjection, reviewerGapCategories, reviewerGapCategoryLabel, summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
+import { isOpenReviewerObjection, reviewerGapCategories, reviewerGapCategoryLabel, summarizeResolvedReviewerImprovements, summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
 import type { BoundaryPolicy, EvidencePacket, ReviewerFeedback, ReviewerShare, RuntimeRun, RuntimeScenario, RuntimeSession } from "@/lib/traceryx/types";
 
 type ReviewerShareSummary = Omit<ReviewerShare, "tokenHash">;
@@ -77,6 +77,7 @@ export function RuntimeDashboard({
   const readiness = useMemo(() => buildReadiness(runs, packets, feedback), [runs, packets, feedback]);
   const launchChecklist = useMemo(() => buildReviewLaunchChecklist(runs, packets, feedback), [runs, packets, feedback]);
   const missingProofThemes = useMemo(() => summarizeReviewerGapThemes(feedback), [feedback]);
+  const resolvedImprovements = useMemo(() => summarizeResolvedReviewerImprovements(missingProofThemes), [missingProofThemes]);
   const reviewerCoverage = useMemo(() => summarizeReviewerCoverage(feedback), [feedback]);
   const reviewerTargets = useMemo(() => buildNextReviewerTargets(reviewerCoverage), [reviewerCoverage]);
   const externalReviewReady = launchChecklist.every((item) => item.status === "ready");
@@ -302,6 +303,10 @@ export function RuntimeDashboard({
             <div className="mt-4 grid gap-3">
               <h3 className="text-lg font-semibold">Missing proof themes</h3>
               {missingProofThemes.length ? <div className="grid grid-cols-3 gap-3 max-lg:grid-cols-1">{missingProofThemes.map((theme) => <article className="rounded-lg border p-4" data-gap-category={theme.category} key={theme.category}><strong>{theme.label}</strong><p className={theme.open ? "text-amber-700" : "text-emerald-700"}>{theme.open} open / {theme.total} total</p><small className="text-slate-500">{theme.proofPrompt}</small>{theme.roles.length ? <p className="mt-2 text-xs text-slate-500">Roles: {theme.roles.join(", ")}</p> : null}</article>)}</div> : <p className="rounded-lg border border-dashed p-4 text-slate-500">No structured missing proof themes yet.</p>}
+            </div>
+            <div className="mt-4 grid gap-3">
+              <h3 className="text-lg font-semibold">Resolved improvements</h3>
+              {resolvedImprovements.length ? <div className="grid grid-cols-3 gap-3 max-lg:grid-cols-1">{resolvedImprovements.map((item) => <article className="rounded-lg border p-4" data-dashboard-resolved-improvement={item.gapCategory} key={`${item.gapCategory}-${item.status}`}><div className="flex flex-wrap items-center justify-between gap-2"><strong>{item.label}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{formatReviewerStatus(item.status)}</span></div><p className="mt-2 text-sm text-slate-700">{item.resolved} resolved / {item.open} open</p><small className="text-slate-500">{item.proofPrompt}</small></article>)}</div> : <p className="rounded-lg border border-dashed p-4 text-slate-500">No resolved reviewer themes have been recorded yet.</p>}
             </div>
             <div className="mt-5 grid grid-cols-[.9fr_1.1fr] gap-4 max-lg:grid-cols-1">
               <div className="grid gap-3 rounded-lg border p-4">

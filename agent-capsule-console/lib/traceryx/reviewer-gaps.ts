@@ -85,3 +85,19 @@ export function summarizeReviewerGapThemes(feedback: ReviewerGapThemeFeedback[])
     .filter((theme) => theme.total > 0)
     .sort((a, b) => b.open - a.open || b.critical - a.critical || b.total - a.total || a.label.localeCompare(b.label));
 }
+
+export function summarizeResolvedReviewerImprovements(themes: ReturnType<typeof summarizeReviewerGapThemes>) {
+  return themes.filter((theme) => theme.resolved > 0).map((theme) => ({
+    type: "missing-proof-theme" as const,
+    gapCategory: theme.category,
+    label: theme.label,
+    proofPrompt: theme.proofPrompt,
+    total: theme.total,
+    resolved: theme.resolved,
+    open: theme.open,
+    status: theme.open > 0 ? "partially-resolved" : "resolved",
+    evidence: theme.open > 0
+      ? `${theme.resolved} resolved with ${theme.open} still open.`
+      : `${theme.resolved} resolved and no open blocker remains.`
+  }));
+}

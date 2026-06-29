@@ -70,6 +70,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(savedFeedback.getByText(`Resolution: ${resolution}`)).toBeVisible();
   await expect(page.getByText("1/5 roles covered")).toBeVisible();
   await expect(page.locator('[data-dashboard-reviewer-target="ciso-buyer"]').getByText("needs external review", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Resolved improvements" })).toBeVisible();
+  await expect(page.locator('[data-dashboard-resolved-improvement="compliance-mapping"]').getByText("1 resolved / 0 open")).toBeVisible();
   await expect(page.getByRole("link", { name: "Download reviewer packet" })).toBeVisible();
   const reviewerPacketResponse = await page.request.get("/api/traceryx/reviewer-packet");
   expect(reviewerPacketResponse.ok()).toBeTruthy();
@@ -236,6 +238,7 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.getByText("1/5 external roles covered")).toBeVisible();
   await expect(page.locator('[data-dashboard-reviewer-target="startup-founder"]')).toHaveCount(0);
   await expect(page.locator('[data-dashboard-reviewer-target="procurement"]').getByText("needs external review", { exact: true })).toBeVisible();
+  await expect(page.locator('[data-dashboard-resolved-improvement="confidential-compute"]').getByText("1 resolved / 0 open")).toBeVisible();
   const createdShareAfterReload = page.locator(`[data-share-id="${createdShareId}"]`);
   await expect(createdShareAfterReload).toBeVisible();
   const disableShareResponsePromise = page.waitForResponse((response) => response.url().includes("/api/traceryx/reviewer-share") && response.request().method() === "PATCH");
