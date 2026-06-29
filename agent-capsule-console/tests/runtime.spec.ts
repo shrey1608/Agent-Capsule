@@ -74,6 +74,9 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(reviewerPacket.generatedFrom.resolvedFeedback).toBeGreaterThan(0);
   expect(reviewerPacket.generatedFrom.reviewerSignal.blockedCount).toBeGreaterThan(0);
   expect(reviewerPacket.generatedFrom.reviewerSignal.averageReadinessScore).toBeGreaterThan(0);
+  expect(reviewerPacket.generatedFrom.reviewerCoverage.requiredRoles).toBe(5);
+  expect(reviewerPacket.generatedFrom.reviewerCoverage.coveredRoles).toBe(1);
+  expect(reviewerPacket.generatedFrom.reviewerCoverage.roles.some((role: { role: string; total: number; resolvedObjections: number; status: string }) => role.role === "ciso-buyer" && role.total > 0 && role.resolvedObjections > 0 && role.status === "covered")).toBeTruthy();
   expect(reviewerPacket.generatedFrom.scenarioCoverage.allowedRuns).toBeGreaterThan(0);
   expect(reviewerPacket.generatedFrom.scenarioCoverage.containmentRuns).toBeGreaterThan(0);
   expect(reviewerPacket.generatedFrom.missingProofThemes.some((theme: { category: string; total: number; resolved: number }) => theme.category === "compliance-mapping" && theme.total > 0 && theme.resolved > 0)).toBeTruthy();
@@ -101,10 +104,14 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.getByText("Allowed run").first()).toBeVisible();
   await expect(page.getByText("Containment run").first()).toBeVisible();
   await expect(page.getByText("Compliance mapping").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Reviewer coverage" })).toBeVisible();
+  await expect(page.getByText("1/5 roles covered")).toBeVisible();
+  await expect(page.locator('[data-reviewer-role="startup-founder"]').getByText("missing")).toBeVisible();
+  await expect(page.locator('[data-reviewer-role="ciso-buyer"]').getByText("covered")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Review loop snapshot" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Resolved improvements" })).toBeVisible();
   await expect(page.getByText("1 resolved / 0 open")).toBeVisible();
-  await expect(page.getByText("Open objections")).toBeVisible();
+  await expect(page.getByText("Open objections", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Human validation still required" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Runtime proof reviewers can inspect" })).toBeVisible();
   await expect(page.getByRole("img", { name: /External review lineage graph/ }).first()).toBeVisible();
@@ -120,10 +127,12 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   const publicPacket = await publicPacketResponse.json();
   expect(publicPacket.schema).toBe("traceryx.reviewer_packet.v1");
   expect(publicPacket.reviewerFeedback).toEqual([]);
+  expect(publicPacket.generatedFrom.reviewerCoverage.missingRoles).toContain("Startup founder");
   expect(publicPacket.reviewLoop.humanValidationRequired).toContain("Confidential-compute attestation requires real CPU/GPU TEE hardware and attestation-gated key release before it can be claimed.");
   expect(publicPacket.reviewLoop.resolvedImprovements.some((item: { gapCategory: string; resolved: number; open: number; status: string }) => item.gapCategory === "compliance-mapping" && item.resolved > 0 && item.open === 0 && item.status === "resolved")).toBeTruthy();
   expect(publicPacket.runs.some((run: { evidence?: { downloadPath?: string | null } | null }) => run.evidence?.downloadPath)).toBeFalsy();
   const externalCompany = `Outside Buyer ${testInfo.project.name}-${Date.now()}`;
+  await page.getByLabel("Reviewer role").selectOption("startup-founder");
   await page.getByLabel("Company").fill(externalCompany);
   await page.getByLabel("Missing proof area").selectOption("integration-deployment");
   await page.getByLabel("Verdict", { exact: true }).selectOption("approve");
@@ -137,6 +146,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(packetAfterExternalFeedback.generatedFrom.missingProofThemes.some((theme: { category: string }) => theme.category === "integration-deployment")).toBeFalsy();
   expect(packetAfterExternalFeedback.reviewLoop.openFeedback).toBe(0);
   expect(packetAfterExternalFeedback.reviewLoop.status).toBe("ready-for-next-review");
+  expect(packetAfterExternalFeedback.generatedFrom.reviewerCoverage.coveredRoles).toBeGreaterThan(1);
+  expect(packetAfterExternalFeedback.generatedFrom.reviewerCoverage.roles.some((role: { role: string; approvals: number; external: number; status: string }) => role.role === "startup-founder" && role.approvals > 0 && role.external > 0 && role.status === "covered")).toBeTruthy();
   expect(packetAfterExternalFeedback.reviewerFeedback.some((item: { company: string; source?: string; gapCategory?: string; verdict?: string; readinessScore?: number; blocker?: string; requestedProof?: string; priority?: string }) => item.company === externalCompany && item.source === "external-review" && item.gapCategory === "integration-deployment" && item.verdict === "approve" && item.readinessScore === 4 && item.priority === "medium" && item.blocker === "Approved after reviewing the external TracerYX evidence." && item.requestedProof === "Reviewer reported no blocking missing proof in this review round.")).toBeTruthy();
   const approvedFeedbackShareResponse = await page.request.post("/api/traceryx/reviewer-share");
   expect(approvedFeedbackShareResponse.ok()).toBeTruthy();

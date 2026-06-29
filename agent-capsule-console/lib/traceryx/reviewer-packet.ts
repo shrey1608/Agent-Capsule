@@ -6,8 +6,16 @@ import {
   listRuntimeRuns
 } from "@/lib/traceryx/store";
 import { buildReviewLaunchChecklist, summarizeScenarioCoverage } from "@/lib/traceryx/review-readiness";
-import { isOpenReviewerObjection, summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
-import type { ReviewerFeedback } from "@/lib/traceryx/types";
+import { isOpenReviewerObjection, isReviewerObjection, summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
+import type { ReviewerFeedback, ReviewerRole } from "@/lib/traceryx/types";
+
+const reviewerCoverageRoles: Array<{ role: ReviewerRole; label: string }> = [
+  { role: "startup-founder", label: "Startup founder" },
+  { role: "ciso-buyer", label: "CISO buyer" },
+  { role: "platform-engineer", label: "Agent-platform founder" },
+  { role: "security-reviewer", label: "Security reviewer" },
+  { role: "procurement", label: "Procurement" }
+];
 
 export async function buildReviewerPacket(orgId: string, options?: {
   includeFeedbackDetail?: boolean;
@@ -23,6 +31,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
   const evidenceByRun = new Map(evidencePackets.map((packet) => [packet.runId, packet]));
   const feedbackSummary = summarizeReviewerFeedback(reviewerFeedback);
   const missingProofThemes = summarizeReviewerGapThemes(reviewerFeedback);
+  const reviewerCoverage = summarizeReviewerCoverage(reviewerFeedback);
   const scenarioCoverage = summarizeScenarioCoverage(runs);
   const launchChecklist = buildReviewLaunchChecklist(runs, evidencePackets, reviewerFeedback);
   const humanOnlyGaps = [
@@ -57,6 +66,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
       openFeedback: reviewerFeedback.filter((item) => item.status !== "resolved").length,
       resolvedFeedback: reviewerFeedback.filter((item) => item.status === "resolved").length,
       reviewerSignal: feedbackSummary,
+      reviewerCoverage,
       missingProofThemes,
       scenarioCoverage,
       launchChecklist
@@ -141,6 +151,33 @@ function summarizeReviewerFeedback(feedback: ReviewerFeedback[]) {
     needsChangesCount: feedback.filter((item) => item.verdict === "needs-changes" || !item.verdict).length,
     blockedCount: feedback.filter((item) => item.verdict === "blocked").length,
     averageReadinessScore: scored.length ? Number((scoreTotal / scored.length).toFixed(1)) : null
+  };
+}
+
+function summarizeReviewerCoverage(feedback: ReviewerFeedback[]) {
+  const roles = reviewerCoverageRoles.map((role) => {
+    const rows = feedback.filter((item) => item.role === role.role);
+    const openObjections = rows.filter(isOpenReviewerObjection).length;
+    const objections = rows.filter(isReviewerObjection);
+    return {
+      role: role.role,
+      label: role.label,
+      total: rows.length,
+      external: rows.filter((item) => item.source === "external-review").length,
+      dashboard: rows.filter((item) => (item.source ?? "dashboard") === "dashboard").length,
+      approvals: rows.filter((item) => item.verdict === "approve").length,
+      objections: objections.length,
+      openObjections,
+      resolvedObjections: objections.filter((item) => item.status === "resolved").length,
+      status: rows.length === 0 ? "missing" : openObjections > 0 ? "needs-follow-up" : "covered"
+    };
+  });
+  return {
+    requiredRoles: roles.length,
+    coveredRoles: roles.filter((role) => role.total > 0).length,
+    missingRoles: roles.filter((role) => role.total === 0).map((role) => role.label),
+    openObjectionRoles: roles.filter((role) => role.openObjections > 0).map((role) => role.label),
+    roles
   };
 }
 

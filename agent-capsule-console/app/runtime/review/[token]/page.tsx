@@ -52,6 +52,15 @@ export default async function ExternalReviewPage({ params }: { params: Promise<{
             {packet.generatedFrom.launchChecklist.map((item) => <article className="rounded-lg border p-3" key={item.id}><strong>{item.label}</strong><p className={item.status === "ready" ? "text-emerald-700" : "text-red-700"}>{item.status}</p><small className="text-slate-500">{item.detail}</small></article>)}
           </div>
           <div className="mt-4 grid gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-lg font-semibold">Reviewer coverage</h3>
+              <span className="rounded-lg border px-3 py-2 text-sm font-semibold">{packet.generatedFrom.reviewerCoverage.coveredRoles}/{packet.generatedFrom.reviewerCoverage.requiredRoles} roles covered</span>
+            </div>
+            <div className="grid grid-cols-5 gap-3 max-lg:grid-cols-2 max-sm:grid-cols-1">
+              {packet.generatedFrom.reviewerCoverage.roles.map((role) => <article className="rounded-lg border p-3" data-reviewer-role={role.role} key={role.role}><strong>{role.label}</strong><p className={role.status === "covered" ? "text-emerald-700" : role.status === "needs-follow-up" ? "text-amber-700" : "text-red-700"}>{role.status}</p><small className="text-slate-500">{role.total} signals - {role.external} external - {role.openObjections} open objections</small></article>)}
+            </div>
+          </div>
+          <div className="mt-4 grid gap-3">
             <h3 className="text-lg font-semibold">Missing proof themes</h3>
             {packet.generatedFrom.missingProofThemes.length ? <div className="grid grid-cols-3 gap-3 max-lg:grid-cols-1">{packet.generatedFrom.missingProofThemes.map((theme) => <article className="rounded-lg border p-3" data-gap-category={theme.category} key={theme.category}><strong>{theme.label}</strong><p className={theme.open ? "text-amber-700" : "text-emerald-700"}>{theme.open} open / {theme.total} total</p><small className="text-slate-500">{theme.proofPrompt}</small></article>)}</div> : <p className="rounded-lg border border-dashed p-4 text-slate-500">No missing proof themes have been captured yet.</p>}
           </div>
