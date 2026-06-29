@@ -1,3 +1,5 @@
+import type { ReviewerGapCategory } from "@/lib/traceryx/reviewer-gaps";
+
 export type DataClass = "PII" | "secret" | "payment" | "internal" | "public";
 export type Disposition = "allowed" | "redacted" | "hashed" | "blocked";
 export type RunStatus = "completed" | "blocked" | "failed";
@@ -199,6 +201,7 @@ export type ReviewerFeedback = {
   source?: "dashboard" | "external-review";
   role: ReviewerRole;
   company: string;
+  gapCategory?: ReviewerGapCategory;
   blocker: string;
   requestedProof: string;
   priority: "critical" | "high" | "medium";

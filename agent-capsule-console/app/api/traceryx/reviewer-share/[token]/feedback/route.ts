@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { reviewerGapCategoryIds } from "@/lib/traceryx/reviewer-gaps";
 import { saveExternalReviewerFeedback } from "@/lib/traceryx/store";
 
 export const runtime = "nodejs";
@@ -9,6 +10,7 @@ export const dynamic = "force-dynamic";
 const feedbackSchema = z.object({
   role: z.enum(["startup-founder", "ciso-buyer", "platform-engineer", "security-reviewer", "procurement"]),
   company: z.string().trim().min(2).max(120),
+  gapCategory: z.enum(reviewerGapCategoryIds).default("runtime-evidence"),
   blocker: z.string().trim().min(8).max(700),
   requestedProof: z.string().trim().min(4).max(500),
   priority: z.enum(["critical", "high", "medium"]),

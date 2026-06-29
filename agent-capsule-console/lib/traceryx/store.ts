@@ -309,6 +309,7 @@ export async function recordReviewerShareView(shareId: string) {
 export async function saveExternalReviewerFeedback(token: string, input: {
   role: ReviewerRole;
   company: string;
+  gapCategory?: ReviewerFeedback["gapCategory"];
   blocker: string;
   requestedProof: string;
   priority: ReviewerFeedback["priority"];
@@ -327,6 +328,7 @@ export async function saveExternalReviewerFeedback(token: string, input: {
       source: "external-review",
       role: input.role,
       company: input.company,
+      gapCategory: input.gapCategory ?? "runtime-evidence",
       blocker: input.blocker,
       requestedProof: input.requestedProof,
       priority: input.priority,

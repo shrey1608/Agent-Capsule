@@ -46,6 +46,10 @@ export default async function ExternalReviewPage({ params }: { params: Promise<{
           <div className="mt-4 grid grid-cols-3 gap-3 max-lg:grid-cols-1">
             {packet.generatedFrom.launchChecklist.map((item) => <article className="rounded-lg border p-3" key={item.id}><strong>{item.label}</strong><p className={item.status === "ready" ? "text-emerald-700" : "text-red-700"}>{item.status}</p><small className="text-slate-500">{item.detail}</small></article>)}
           </div>
+          <div className="mt-4 grid gap-3">
+            <h3 className="text-lg font-semibold">Missing proof themes</h3>
+            {packet.generatedFrom.missingProofThemes.length ? <div className="grid grid-cols-3 gap-3 max-lg:grid-cols-1">{packet.generatedFrom.missingProofThemes.map((theme) => <article className="rounded-lg border p-3" data-gap-category={theme.category} key={theme.category}><strong>{theme.label}</strong><p className={theme.open ? "text-amber-700" : "text-emerald-700"}>{theme.open} open / {theme.total} total</p><small className="text-slate-500">{theme.proofPrompt}</small></article>)}</div> : <p className="rounded-lg border border-dashed p-4 text-slate-500">No missing proof themes have been captured yet.</p>}
+          </div>
         </div>
         <section className="grid grid-cols-2 gap-4 max-lg:grid-cols-1">
           <div className="rounded-lg border bg-white/85 p-5"><p className="font-mono text-xs font-semibold uppercase text-emerald-700">Controls</p><h2 className="mt-1 text-2xl font-semibold">What this packet can prove</h2><div className="mt-4 grid gap-3">{packet.reviewerChecklist.map((item) => <div className="flex gap-3 rounded-lg border p-3" key={item}><FileCheck2 className="mt-0.5 text-emerald-700" size={18} /><span className="text-sm text-slate-700">{item}</span></div>)}</div></div>

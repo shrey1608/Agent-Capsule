@@ -53,7 +53,7 @@ The reviewer packet is available from the dashboard and from:
 /api/traceryx/reviewer-packet
 ```
 
-It is generated from persisted runs, signed evidence hashes, public verification paths, policy settings, and captured reviewer blockers. It intentionally excludes password hashes, private signing keys, raw prompts, and raw tool payloads.
+It is generated from persisted runs, signed evidence hashes, public verification paths, policy settings, captured reviewer blockers, and categorized missing-proof themes. It intentionally excludes password hashes, private signing keys, raw prompts, and raw tool payloads.
 
 External reviewers can use tokenized links under `/runtime/review/<token>` to inspect safe run evidence and submit blockers without a workspace login. The token is shown only when the link is created; generate a fresh link when you need to send another reviewer.
 

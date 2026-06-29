@@ -1,0 +1,79 @@
+export const reviewerGapCategoryIds = [
+  "runtime-evidence",
+  "boundary-containment",
+  "compliance-mapping",
+  "integration-deployment",
+  "commercial-proof",
+  "confidential-compute"
+] as const;
+
+export type ReviewerGapCategory = (typeof reviewerGapCategoryIds)[number];
+
+export const reviewerGapCategories: Array<{
+  id: ReviewerGapCategory;
+  label: string;
+  proofPrompt: string;
+}> = [
+  {
+    id: "runtime-evidence",
+    label: "Runtime evidence",
+    proofPrompt: "Lineage, egress ledger, OTel export, or signed packet evidence is missing or unclear."
+  },
+  {
+    id: "boundary-containment",
+    label: "Boundary containment",
+    proofPrompt: "The reviewer needs proof that unsafe tool calls are blocked or redacted before execution."
+  },
+  {
+    id: "compliance-mapping",
+    label: "Compliance mapping",
+    proofPrompt: "The reviewer needs clearer SOC 2, GDPR, PCI-DSS, or EU AI Act control mapping."
+  },
+  {
+    id: "integration-deployment",
+    label: "Integration and deployment",
+    proofPrompt: "The reviewer needs deployment, database, VPC, sidecar, or observability integration detail."
+  },
+  {
+    id: "commercial-proof",
+    label: "Customer proof",
+    proofPrompt: "The reviewer needs real design-partner names, logos, references, or production metrics."
+  },
+  {
+    id: "confidential-compute",
+    label: "Confidential compute",
+    proofPrompt: "The reviewer needs real CPU/GPU TEE attestation and attestation-gated key release proof."
+  }
+];
+
+type ReviewerGapThemeFeedback = {
+  gapCategory?: ReviewerGapCategory;
+  role: string;
+  priority: "critical" | "high" | "medium";
+  status: "open" | "triaged" | "resolved";
+  verdict?: "approve" | "needs-changes" | "blocked";
+};
+
+export function reviewerGapCategoryLabel(category?: ReviewerGapCategory) {
+  return reviewerGapCategories.find((item) => item.id === category)?.label ?? "Unclassified";
+}
+
+export function summarizeReviewerGapThemes(feedback: ReviewerGapThemeFeedback[]) {
+  return reviewerGapCategories
+    .map((category) => {
+      const rows = feedback.filter((item) => item.gapCategory === category.id);
+      return {
+        category: category.id,
+        label: category.label,
+        proofPrompt: category.proofPrompt,
+        total: rows.length,
+        open: rows.filter((item) => item.status !== "resolved").length,
+        resolved: rows.filter((item) => item.status === "resolved").length,
+        critical: rows.filter((item) => item.priority === "critical").length,
+        blocked: rows.filter((item) => item.verdict === "blocked").length,
+        roles: Array.from(new Set(rows.map((item) => item.role))).sort()
+      };
+    })
+    .filter((theme) => theme.total > 0)
+    .sort((a, b) => b.open - a.open || b.critical - a.critical || b.total - a.total || a.label.localeCompare(b.label));
+}

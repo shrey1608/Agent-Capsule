@@ -5,6 +5,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { LineageFlow } from "@/components/traceryx/lineage-flow";
 import { buildReviewLaunchChecklist } from "@/lib/traceryx/review-readiness";
+import { reviewerGapCategories, reviewerGapCategoryLabel, summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
 import type { BoundaryPolicy, EvidencePacket, ReviewerFeedback, ReviewerShare, RuntimeRun, RuntimeScenario, RuntimeSession } from "@/lib/traceryx/types";
 
 type ReviewerShareSummary = Omit<ReviewerShare, "tokenHash">;
@@ -52,6 +53,7 @@ export function RuntimeDashboard({
   const [feedbackForm, setFeedbackForm] = useState<{
     role: ReviewerFeedback["role"];
     company: string;
+    gapCategory: NonNullable<ReviewerFeedback["gapCategory"]>;
     blocker: string;
     requestedProof: string;
     priority: ReviewerFeedback["priority"];
@@ -60,6 +62,7 @@ export function RuntimeDashboard({
   }>({
     role: "ciso-buyer",
     company: "",
+    gapCategory: "runtime-evidence",
     blocker: "",
     requestedProof: "",
     priority: "high",
@@ -72,6 +75,7 @@ export function RuntimeDashboard({
   const controls = useMemo(() => aggregateControls(runs), [runs]);
   const readiness = useMemo(() => buildReadiness(runs, packets, feedback), [runs, packets, feedback]);
   const launchChecklist = useMemo(() => buildReviewLaunchChecklist(runs, packets), [runs, packets]);
+  const missingProofThemes = useMemo(() => summarizeReviewerGapThemes(feedback), [feedback]);
   const externalReviewReady = launchChecklist.every((item) => item.status === "ready");
 
   async function startRun() {
@@ -276,11 +280,16 @@ export function RuntimeDashboard({
             <div className="mt-4 grid grid-cols-3 gap-3 max-lg:grid-cols-1">
               {launchChecklist.map((item) => <article className="rounded-lg border p-4" key={item.id}><strong>{item.label}</strong><p className={item.status === "ready" ? "text-emerald-700" : "text-red-700"}>{item.status}</p><small className="text-slate-500">{item.detail}</small></article>)}
             </div>
+            <div className="mt-4 grid gap-3">
+              <h3 className="text-lg font-semibold">Missing proof themes</h3>
+              {missingProofThemes.length ? <div className="grid grid-cols-3 gap-3 max-lg:grid-cols-1">{missingProofThemes.map((theme) => <article className="rounded-lg border p-4" data-gap-category={theme.category} key={theme.category}><strong>{theme.label}</strong><p className={theme.open ? "text-amber-700" : "text-emerald-700"}>{theme.open} open / {theme.total} total</p><small className="text-slate-500">{theme.proofPrompt}</small>{theme.roles.length ? <p className="mt-2 text-xs text-slate-500">Roles: {theme.roles.join(", ")}</p> : null}</article>)}</div> : <p className="rounded-lg border border-dashed p-4 text-slate-500">No structured missing proof themes yet.</p>}
+            </div>
             <div className="mt-5 grid grid-cols-[.9fr_1.1fr] gap-4 max-lg:grid-cols-1">
               <div className="grid gap-3 rounded-lg border p-4">
                 <h3 className="text-lg font-semibold">Capture a review blocker</h3>
                 <label className="grid gap-1 text-sm font-semibold">Reviewer role<select className="h-10 rounded-lg border px-2" value={feedbackForm.role} onChange={(event) => setFeedbackForm((current) => ({ ...current, role: event.target.value as ReviewerFeedback["role"] }))}><option value="ciso-buyer">CISO buyer</option><option value="startup-founder">Startup founder</option><option value="platform-engineer">Agent-platform founder</option><option value="security-reviewer">Security reviewer</option><option value="procurement">Procurement</option></select></label>
                 <label className="grid gap-1 text-sm font-semibold">Company<input className="h-10 rounded-lg border px-2" value={feedbackForm.company} onChange={(event) => setFeedbackForm((current) => ({ ...current, company: event.target.value }))} /></label>
+                <label className="grid gap-1 text-sm font-semibold">Missing proof area<select className="h-10 rounded-lg border px-2" value={feedbackForm.gapCategory} onChange={(event) => setFeedbackForm((current) => ({ ...current, gapCategory: event.target.value as NonNullable<ReviewerFeedback["gapCategory"]> }))}>{reviewerGapCategories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}</select></label>
                 <label className="grid gap-1 text-sm font-semibold">Priority<select className="h-10 rounded-lg border px-2" value={feedbackForm.priority} onChange={(event) => setFeedbackForm((current) => ({ ...current, priority: event.target.value as ReviewerFeedback["priority"] }))}><option value="critical">critical</option><option value="high">high</option><option value="medium">medium</option></select></label>
                 <div className="grid gap-1 text-sm font-semibold"><label htmlFor="dashboard-review-verdict">Verdict</label><select className="h-10 rounded-lg border px-2" id="dashboard-review-verdict" value={feedbackForm.verdict} onChange={(event) => setFeedbackForm((current) => ({ ...current, verdict: event.target.value as NonNullable<ReviewerFeedback["verdict"]> }))}><option value="approve">approve</option><option value="needs-changes">needs changes</option><option value="blocked">blocked</option></select></div>
                 <div className="grid gap-1 text-sm font-semibold"><label htmlFor="dashboard-review-score">Readiness score</label><input className="h-10 rounded-lg border px-2" id="dashboard-review-score" max={5} min={1} type="number" value={feedbackForm.readinessScore} onChange={(event) => setFeedbackForm((current) => ({ ...current, readinessScore: Number(event.target.value) }))} /></div>
@@ -289,7 +298,7 @@ export function RuntimeDashboard({
                 <button className="h-10 rounded-lg bg-slate-950 px-4 font-semibold text-white disabled:opacity-60" onClick={submitFeedback} disabled={!hydrated || submittingFeedback}>{submittingFeedback ? "Saving" : "Save reviewer blocker"}</button>
               </div>
               <div className="grid content-start gap-3">
-                {feedback.length ? feedback.map((item) => <article className="rounded-lg border p-4" data-feedback-id={item.id} key={item.id}><div className="flex items-center justify-between gap-3"><strong>{item.company}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{item.priority}</span></div><p className="mt-2 text-sm text-slate-700">{item.blocker}</p><p className="mt-2 text-xs text-slate-500">Needs: {item.requestedProof}</p><div className="mt-3 flex flex-wrap gap-2"><span className="rounded-lg border px-2 py-1 text-xs font-semibold">Verdict: {item.verdict ?? "needs-changes"}</span><span className="rounded-lg border px-2 py-1 text-xs font-semibold">Score: {item.readinessScore ?? 3}/5</span></div><div className="mt-3 flex flex-wrap items-center gap-2"><span className={`rounded-lg border px-2 py-1 text-xs font-semibold ${item.status === "resolved" ? "text-emerald-700" : item.status === "triaged" ? "text-blue-700" : "text-amber-700"}`}>{item.status}</span><button className="h-8 rounded-lg border px-3 text-xs font-semibold disabled:opacity-60" onClick={() => updateFeedbackStatus(item.id, "triaged")} disabled={!hydrated || updatingFeedbackId === item.id}>Mark triaged</button><button className="h-8 rounded-lg border px-3 text-xs font-semibold disabled:opacity-60" onClick={() => updateFeedbackStatus(item.id, "resolved")} disabled={!hydrated || updatingFeedbackId === item.id}>Mark resolved</button></div><input className="mt-2 h-9 w-full rounded-lg border px-2 text-sm" placeholder="Resolution note" value={feedbackResolutions[item.id] ?? item.resolution ?? ""} onChange={(event) => setFeedbackResolutions((current) => ({ ...current, [item.id]: event.target.value }))} />{item.resolution ? <p className="mt-2 rounded-lg border bg-emerald-50 p-2 text-xs text-emerald-800">Resolution: {item.resolution}</p> : null}<small className="mt-2 block text-slate-500">{item.role} - {formatRuntimeDate(item.createdAt)}</small></article>) : <p className="rounded-lg border border-dashed p-4 text-slate-500">No reviewer blockers captured yet.</p>}
+                {feedback.length ? feedback.map((item) => <article className="rounded-lg border p-4" data-feedback-id={item.id} key={item.id}><div className="flex items-center justify-between gap-3"><strong>{item.company}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{item.priority}</span></div><p className="mt-2 text-sm text-slate-700">{item.blocker}</p><p className="mt-2 text-xs text-slate-500">Needs: {item.requestedProof}</p><div className="mt-3 flex flex-wrap gap-2"><span className="rounded-lg border px-2 py-1 text-xs font-semibold">Area: {reviewerGapCategoryLabel(item.gapCategory)}</span><span className="rounded-lg border px-2 py-1 text-xs font-semibold">Verdict: {item.verdict ?? "needs-changes"}</span><span className="rounded-lg border px-2 py-1 text-xs font-semibold">Score: {item.readinessScore ?? 3}/5</span></div><div className="mt-3 flex flex-wrap items-center gap-2"><span className={`rounded-lg border px-2 py-1 text-xs font-semibold ${item.status === "resolved" ? "text-emerald-700" : item.status === "triaged" ? "text-blue-700" : "text-amber-700"}`}>{item.status}</span><button className="h-8 rounded-lg border px-3 text-xs font-semibold disabled:opacity-60" onClick={() => updateFeedbackStatus(item.id, "triaged")} disabled={!hydrated || updatingFeedbackId === item.id}>Mark triaged</button><button className="h-8 rounded-lg border px-3 text-xs font-semibold disabled:opacity-60" onClick={() => updateFeedbackStatus(item.id, "resolved")} disabled={!hydrated || updatingFeedbackId === item.id}>Mark resolved</button></div><input className="mt-2 h-9 w-full rounded-lg border px-2 text-sm" placeholder="Resolution note" value={feedbackResolutions[item.id] ?? item.resolution ?? ""} onChange={(event) => setFeedbackResolutions((current) => ({ ...current, [item.id]: event.target.value }))} />{item.resolution ? <p className="mt-2 rounded-lg border bg-emerald-50 p-2 text-xs text-emerald-800">Resolution: {item.resolution}</p> : null}<small className="mt-2 block text-slate-500">{item.role} - {formatRuntimeDate(item.createdAt)}</small></article>) : <p className="rounded-lg border border-dashed p-4 text-slate-500">No reviewer blockers captured yet.</p>}
               </div>
             </div>
             <div className="mt-5 grid gap-3">

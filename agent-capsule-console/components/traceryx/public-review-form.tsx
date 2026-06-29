@@ -3,12 +3,14 @@
 import { Send } from "lucide-react";
 import { useState } from "react";
 
+import { reviewerGapCategories } from "@/lib/traceryx/reviewer-gaps";
 import type { ReviewerFeedback } from "@/lib/traceryx/types";
 
 export function PublicReviewForm({ token }: { token: string }) {
   const [form, setForm] = useState<{
     role: ReviewerFeedback["role"];
     company: string;
+    gapCategory: NonNullable<ReviewerFeedback["gapCategory"]>;
     blocker: string;
     requestedProof: string;
     priority: ReviewerFeedback["priority"];
@@ -17,6 +19,7 @@ export function PublicReviewForm({ token }: { token: string }) {
   }>({
     role: "ciso-buyer",
     company: "",
+    gapCategory: "runtime-evidence",
     blocker: "",
     requestedProof: "",
     priority: "high",
@@ -51,6 +54,7 @@ export function PublicReviewForm({ token }: { token: string }) {
       <div className="mt-4 grid grid-cols-2 gap-3 max-md:grid-cols-1">
         <label className="grid gap-1 text-sm font-semibold">Reviewer role<select className="h-10 rounded-lg border px-2" value={form.role} onChange={(event) => setForm((current) => ({ ...current, role: event.target.value as ReviewerFeedback["role"] }))}><option value="ciso-buyer">CISO buyer</option><option value="startup-founder">Startup founder</option><option value="platform-engineer">Agent-platform founder</option><option value="security-reviewer">Security reviewer</option><option value="procurement">Procurement</option></select></label>
         <label className="grid gap-1 text-sm font-semibold">Company<input className="h-10 rounded-lg border px-2" value={form.company} onChange={(event) => setForm((current) => ({ ...current, company: event.target.value }))} /></label>
+        <label className="grid gap-1 text-sm font-semibold">Missing proof area<select className="h-10 rounded-lg border px-2" value={form.gapCategory} onChange={(event) => setForm((current) => ({ ...current, gapCategory: event.target.value as NonNullable<ReviewerFeedback["gapCategory"]> }))}>{reviewerGapCategories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}</select></label>
         <label className="grid gap-1 text-sm font-semibold">Priority<select className="h-10 rounded-lg border px-2" value={form.priority} onChange={(event) => setForm((current) => ({ ...current, priority: event.target.value as ReviewerFeedback["priority"] }))}><option value="critical">critical</option><option value="high">high</option><option value="medium">medium</option></select></label>
         <div className="grid gap-1 text-sm font-semibold"><label htmlFor="public-review-verdict">Verdict</label><select className="h-10 rounded-lg border px-2" id="public-review-verdict" value={form.verdict} onChange={(event) => setForm((current) => ({ ...current, verdict: event.target.value as NonNullable<ReviewerFeedback["verdict"]> }))}><option value="approve">approve</option><option value="needs-changes">needs changes</option><option value="blocked">blocked</option></select></div>
         <div className="grid gap-1 text-sm font-semibold"><label htmlFor="public-review-score">Readiness score</label><input className="h-10 rounded-lg border px-2" id="public-review-score" max={5} min={1} type="number" value={form.readinessScore} onChange={(event) => setForm((current) => ({ ...current, readinessScore: Number(event.target.value) }))} /></div>

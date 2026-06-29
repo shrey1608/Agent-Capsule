@@ -6,6 +6,7 @@ import {
   listRuntimeRuns
 } from "@/lib/traceryx/store";
 import { buildReviewLaunchChecklist, summarizeScenarioCoverage } from "@/lib/traceryx/review-readiness";
+import { summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
 import type { ReviewerFeedback } from "@/lib/traceryx/types";
 
 export async function buildReviewerPacket(orgId: string, options?: {
@@ -21,6 +22,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
   ]);
   const evidenceByRun = new Map(evidencePackets.map((packet) => [packet.runId, packet]));
   const feedbackSummary = summarizeReviewerFeedback(reviewerFeedback);
+  const missingProofThemes = summarizeReviewerGapThemes(reviewerFeedback);
   const scenarioCoverage = summarizeScenarioCoverage(runs);
   return {
     schema: "traceryx.reviewer_packet.v1",
@@ -48,6 +50,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
       openFeedback: reviewerFeedback.filter((item) => item.status !== "resolved").length,
       resolvedFeedback: reviewerFeedback.filter((item) => item.status === "resolved").length,
       reviewerSignal: feedbackSummary,
+      missingProofThemes,
       scenarioCoverage,
       launchChecklist: buildReviewLaunchChecklist(runs, evidencePackets)
     },
@@ -88,6 +91,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
           id: item.id,
           role: item.role,
           company: item.company,
+          gapCategory: item.gapCategory,
           blocker: item.blocker,
           requestedProof: item.requestedProof,
           priority: item.priority,
