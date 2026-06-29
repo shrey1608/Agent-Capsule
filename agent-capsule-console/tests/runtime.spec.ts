@@ -240,7 +240,32 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(publicReviewReceipt.getByText("approve")).toBeVisible();
   await expect(publicReviewReceipt.getByText("4/5")).toBeVisible();
   await expect(publicReviewReceipt.getByText("external review")).toBeVisible();
-  const tamperedRoleResponse = await page.request.post(`/api/traceryx/reviewer-share/${externalReviewToken}/feedback`, {
+  await expect(page.getByRole("button", { name: "Feedback submitted" })).toBeDisabled();
+  const duplicateFeedbackResponse = await page.request.post(`/api/traceryx/reviewer-share/${externalReviewToken}/feedback`, {
+    data: {
+      role: "procurement",
+      company: mismatchedRoleCompany,
+      gapCategory: "runtime-evidence",
+      blocker: "",
+      requestedProof: "",
+      priority: "medium",
+      verdict: "approve",
+      readinessScore: 5
+    }
+  });
+  expect(duplicateFeedbackResponse.status()).toBe(409);
+  expect((await duplicateFeedbackResponse.json()).error).toBe("This review link already has a recorded response.");
+  const tamperedRoleShareResponse = await page.request.post("/api/traceryx/reviewer-share", {
+    data: {
+      label: `Tampered startup persona ${testInfo.project.name}-${Date.now()}`,
+      targetRole: "startup-founder",
+      expiresInDays: 14
+    }
+  });
+  expect(tamperedRoleShareResponse.ok()).toBeTruthy();
+  const tamperedRoleSharePayload = await tamperedRoleShareResponse.json();
+  const tamperedRoleToken = tamperedRoleSharePayload.reviewPath.split("/").pop();
+  const tamperedRoleResponse = await page.request.post(`/api/traceryx/reviewer-share/${tamperedRoleToken}/feedback`, {
     data: {
       role: "procurement",
       company: mismatchedRoleCompany,
@@ -272,8 +297,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(packetAfterExternalFeedback.generatedFrom.reviewerCoverage.roles.some((role: { role: string; external: number }) => role.role === "procurement" && role.external === 0)).toBeTruthy();
   expect(packetAfterExternalFeedback.generatedFrom.pendingReviewerInvitations.roles.some((role: { role: string }) => role.role === "startup-founder")).toBeFalsy();
   expect(packetAfterExternalFeedback.generatedFrom.pendingReviewerInvitations.roles.some((role: { role: string; activeLinks: number }) => role.role === "ciso-buyer" && role.activeLinks === 1)).toBeTruthy();
-  expect(packetAfterExternalFeedback.generatedFrom.pendingReviewerInvitations.respondedLinks).toBe(1);
-  expect(packetAfterExternalFeedback.generatedFrom.pendingReviewerInvitations.respondedRoles.some((role: { role: string; respondedLinks: number; responses: number; lastRespondedAt?: string }) => role.role === "startup-founder" && role.respondedLinks === 1 && role.responses > 1 && Boolean(role.lastRespondedAt))).toBeTruthy();
+  expect(packetAfterExternalFeedback.generatedFrom.pendingReviewerInvitations.respondedLinks).toBe(2);
+  expect(packetAfterExternalFeedback.generatedFrom.pendingReviewerInvitations.respondedRoles.some((role: { role: string; respondedLinks: number; responses: number; lastRespondedAt?: string }) => role.role === "startup-founder" && role.respondedLinks === 2 && role.responses === 2 && Boolean(role.lastRespondedAt))).toBeTruthy();
   expect(packetAfterExternalFeedback.reviewLoop.pendingReviewerInvitations.respondedLinks).toBe(packetAfterExternalFeedback.generatedFrom.pendingReviewerInvitations.respondedLinks);
   expect(packetAfterExternalFeedback.reviewLoop.nextReviewerTargets.some((target: { role: string }) => target.role === "startup-founder")).toBeFalsy();
   expect(packetAfterExternalFeedback.reviewLoop.nextReviewerTargets.some((target: { role: string; status: string; pendingExternalLinks: number }) => target.role === "ciso-buyer" && target.status === "awaiting-external-response" && target.pendingExternalLinks === 1)).toBeTruthy();

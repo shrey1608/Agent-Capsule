@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { parseReviewerFeedbackInput } from "@/lib/traceryx/reviewer-feedback-input";
-import { saveExternalReviewerFeedback } from "@/lib/traceryx/store";
+import { ReviewerShareAlreadyRespondedError, saveExternalReviewerFeedback } from "@/lib/traceryx/store";
 import type { ReviewerFeedback } from "@/lib/traceryx/types";
 
 export const runtime = "nodejs";
@@ -15,6 +15,9 @@ export async function POST(request: Request, context: { params: Promise<{ token:
     if (!feedback) return NextResponse.json({ error: "Review link is invalid or expired." }, { status: 404 });
     return NextResponse.json({ receipt: publicReviewerReceipt(feedback) });
   } catch (error) {
+    if (error instanceof ReviewerShareAlreadyRespondedError) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Feedback submission failed." },
       { status: 400 }

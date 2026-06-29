@@ -8,6 +8,13 @@ import type { BoundaryPolicy } from "@/lib/traceryx/types";
 
 let queue: Promise<unknown> = Promise.resolve();
 
+export class ReviewerShareAlreadyRespondedError extends Error {
+  constructor() {
+    super("This review link already has a recorded response.");
+    this.name = "ReviewerShareAlreadyRespondedError";
+  }
+}
+
 function now() {
   return new Date().toISOString();
 }
@@ -334,6 +341,7 @@ export async function saveExternalReviewerFeedback(token: string, input: {
   return mutateRuntimeData<ReviewerFeedback | null>((data) => {
     const share = data.reviewerShares.find((item) => item.tokenHash === sha256(token) && isReviewerShareActive(item));
     if (!share) return null;
+    if (data.reviewerFeedback.some((item) => item.shareId === share.id)) throw new ReviewerShareAlreadyRespondedError();
     share.lastViewedAt = now();
     const role = share.targetRole ?? input.role;
     const feedback: ReviewerFeedback = {
