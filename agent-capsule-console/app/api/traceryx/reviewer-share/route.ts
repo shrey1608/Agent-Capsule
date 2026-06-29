@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireRuntimeSession } from "@/lib/traceryx/auth";
 import { buildReviewLaunchChecklist, canCreateExternalReview } from "@/lib/traceryx/review-readiness";
 import { publicReviewerShare } from "@/lib/traceryx/reviewer-share";
-import { createReviewerShare, disableReviewerShare, listEvidencePackets, listReviewerShares, listRuntimeRuns } from "@/lib/traceryx/store";
+import { createReviewerShare, disableReviewerShare, listEvidencePackets, listReviewerFeedback, listReviewerShares, listRuntimeRuns } from "@/lib/traceryx/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,14 +33,15 @@ export async function POST(request: Request) {
   try {
     const session = await requireRuntimeSession();
     const body = shareSchema.parse(await request.json().catch(() => ({})));
-    const [runs, evidencePackets] = await Promise.all([
+    const [runs, evidencePackets, reviewerFeedback] = await Promise.all([
       listRuntimeRuns(session.orgId),
-      listEvidencePackets(session.orgId)
+      listEvidencePackets(session.orgId),
+      listReviewerFeedback(session.orgId)
     ]);
-    if (!canCreateExternalReview(runs, evidencePackets)) {
+    if (!canCreateExternalReview(runs, evidencePackets, reviewerFeedback)) {
       return NextResponse.json({
-        error: "Run one allowed scenario and one containment scenario before creating an external review link.",
-        checklist: buildReviewLaunchChecklist(runs, evidencePackets)
+        error: "Clear the external review launch checklist before creating a review link.",
+        checklist: buildReviewLaunchChecklist(runs, evidencePackets, reviewerFeedback)
       }, { status: 409 });
     }
     const { share, token } = await createReviewerShare({

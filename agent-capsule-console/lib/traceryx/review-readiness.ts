@@ -1,4 +1,4 @@
-import type { EvidencePacket, RuntimeRun } from "@/lib/traceryx/types";
+import type { EvidencePacket, ReviewerFeedback, RuntimeRun } from "@/lib/traceryx/types";
 
 export function isContainmentRun(run: RuntimeRun) {
   return run.status === "blocked" || run.policyDecisions.some((decision) => !decision.allowed);
@@ -25,8 +25,13 @@ export function summarizeScenarioCoverage(runs: RuntimeRun[]) {
   };
 }
 
-export function buildReviewLaunchChecklist(runs: RuntimeRun[], evidencePackets: EvidencePacket[]) {
+function unresolvedCriticalFeedback(feedback: ReviewerFeedback[]) {
+  return feedback.filter((item) => item.status !== "resolved" && (item.priority === "critical" || item.verdict === "blocked"));
+}
+
+export function buildReviewLaunchChecklist(runs: RuntimeRun[], evidencePackets: EvidencePacket[], reviewerFeedback: ReviewerFeedback[] = []) {
   const coverage = summarizeScenarioCoverage(runs);
+  const criticalFeedback = unresolvedCriticalFeedback(reviewerFeedback);
   return [
     {
       id: "allowed-run",
@@ -51,10 +56,18 @@ export function buildReviewLaunchChecklist(runs: RuntimeRun[], evidencePackets: 
       detail: evidencePackets.length > 0
         ? `${evidencePackets.length} signed packet(s) can be verified.`
         : "Generate a signed packet from a protected run."
+    },
+    {
+      id: "critical-blockers",
+      label: "Critical blockers",
+      status: criticalFeedback.length === 0 ? "ready" : "missing",
+      detail: criticalFeedback.length === 0
+        ? "No unresolved critical or blocked reviewer verdicts are open."
+        : `${criticalFeedback.length} critical or blocked reviewer objection(s) must be resolved before another external review send.`
     }
   ] as const;
 }
 
-export function canCreateExternalReview(runs: RuntimeRun[], evidencePackets: EvidencePacket[]) {
-  return buildReviewLaunchChecklist(runs, evidencePackets).every((item) => item.status === "ready");
+export function canCreateExternalReview(runs: RuntimeRun[], evidencePackets: EvidencePacket[], reviewerFeedback: ReviewerFeedback[] = []) {
+  return buildReviewLaunchChecklist(runs, evidencePackets, reviewerFeedback).every((item) => item.status === "ready");
 }

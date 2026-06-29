@@ -52,7 +52,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
       reviewerSignal: feedbackSummary,
       missingProofThemes,
       scenarioCoverage,
-      launchChecklist: buildReviewLaunchChecklist(runs, evidencePackets)
+      launchChecklist: buildReviewLaunchChecklist(runs, evidencePackets, reviewerFeedback)
     },
     runs: runs.map((run) => {
       const evidencePacket = evidenceByRun.get(run.id);

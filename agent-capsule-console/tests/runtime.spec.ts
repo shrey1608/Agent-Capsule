@@ -118,6 +118,23 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(packetAfterExternalFeedback.generatedFrom.reviewerSignal.approvalCount).toBeGreaterThan(0);
   expect(packetAfterExternalFeedback.generatedFrom.missingProofThemes.some((theme: { category: string; total: number; open: number }) => theme.category === "integration-deployment" && theme.total > 0 && theme.open > 0)).toBeTruthy();
   expect(packetAfterExternalFeedback.reviewerFeedback.some((item: { company: string; source?: string; gapCategory?: string; verdict?: string; readinessScore?: number }) => item.company === externalCompany && item.source === "external-review" && item.gapCategory === "integration-deployment" && item.verdict === "approve" && item.readinessScore === 4)).toBeTruthy();
+  const criticalFeedbackResponse = await page.request.post("/api/traceryx/reviewer-feedback", {
+    data: {
+      role: "procurement",
+      company: `Procurement Gate ${testInfo.project.name}-${Date.now()}`,
+      gapCategory: "confidential-compute",
+      blocker: "Need real CPU and GPU TEE attestation before procurement approval.",
+      requestedProof: "Attach a real attestation report and attestation-gated key release evidence.",
+      priority: "critical",
+      verdict: "blocked",
+      readinessScore: 1
+    }
+  });
+  expect(criticalFeedbackResponse.ok()).toBeTruthy();
+  const blockedShareResponse = await page.request.post("/api/traceryx/reviewer-share");
+  expect(blockedShareResponse.status()).toBe(409);
+  const blockedSharePayload = await blockedShareResponse.json();
+  expect(blockedSharePayload.checklist.some((item: { id: string; status: string }) => item.id === "critical-blockers" && item.status === "missing")).toBeTruthy();
 
   await page.goto("/runtime/dashboard");
   const createdShareAfterReload = page.locator(`[data-share-id="${createdShareId}"]`);

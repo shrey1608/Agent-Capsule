@@ -74,7 +74,7 @@ export function RuntimeDashboard({
   const selectedPacket = selectedRun ? packetByRun.get(selectedRun.id) ?? null : null;
   const controls = useMemo(() => aggregateControls(runs), [runs]);
   const readiness = useMemo(() => buildReadiness(runs, packets, feedback), [runs, packets, feedback]);
-  const launchChecklist = useMemo(() => buildReviewLaunchChecklist(runs, packets), [runs, packets]);
+  const launchChecklist = useMemo(() => buildReviewLaunchChecklist(runs, packets, feedback), [runs, packets, feedback]);
   const missingProofThemes = useMemo(() => summarizeReviewerGapThemes(feedback), [feedback]);
   const externalReviewReady = launchChecklist.every((item) => item.status === "ready");
 
@@ -145,7 +145,7 @@ export function RuntimeDashboard({
 
   async function createExternalReviewLink() {
     if (!externalReviewReady) {
-      setError("Run one allowed scenario and one containment scenario before creating an external review link.");
+      setError("Clear the external review launch checklist before creating an external review link.");
       return;
     }
     setCreatingShare(true);
