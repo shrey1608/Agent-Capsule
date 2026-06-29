@@ -96,6 +96,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(cisoTargetSharePayload.share.targetRole).toBe("ciso-buyer");
   await expect(page.getByLabel("Review persona")).toHaveValue("ciso-buyer");
   await expect(page.locator(`[data-share-id="${cisoTargetSharePayload.share.id}"]`).getByText("Target: CISO buyer")).toBeVisible();
+  await expect(page.locator('[data-dashboard-target-share-status="ciso-buyer"]').getByText("1 active external link pending")).toBeVisible();
+  await expect(page.locator('[data-dashboard-reviewer-target="ciso-buyer"]').getByRole("button", { name: "Create another link for CISO buyer" })).toBeVisible();
   await page.getByLabel("Review persona").selectOption("startup-founder");
   await expect(page.getByLabel("Review persona")).toHaveValue("startup-founder");
   await expect(page.getByRole("link", { name: "Download reviewer packet" })).toBeVisible();

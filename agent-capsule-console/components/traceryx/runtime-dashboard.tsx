@@ -82,6 +82,7 @@ export function RuntimeDashboard({
   const improvementLedger = useMemo(() => buildReviewerImprovementLedger(feedback, { includeReviewerDetail: true }), [feedback]);
   const reviewerCoverage = useMemo(() => summarizeReviewerCoverage(feedback), [feedback]);
   const reviewerTargets = useMemo(() => buildNextReviewerTargets(reviewerCoverage), [reviewerCoverage]);
+  const pendingSharesByRole = useMemo(() => summarizePendingSharesByRole(shares), [shares]);
   const externalReviewReady = launchChecklist.every((item) => item.status === "ready");
   const isFeedbackApproval = feedbackForm.verdict === "approve";
 
@@ -307,7 +308,10 @@ export function RuntimeDashboard({
                   <span className="rounded-lg border px-3 py-2 text-sm font-semibold">{reviewerCoverage.externalCoveredRoles}/{reviewerCoverage.requiredRoles} external roles covered</span>
                 </div>
               </div>
-              {reviewerTargets.length ? <div className="grid grid-cols-3 gap-3 max-lg:grid-cols-1">{reviewerTargets.map((target) => <article className="rounded-lg border p-4" data-dashboard-reviewer-target={target.role} key={target.role}><div className="flex flex-wrap items-center justify-between gap-2"><strong>{target.label}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{formatReviewerStatus(target.status)}</span></div><p className="mt-2 text-sm text-slate-700">{target.reason}</p><small className="text-slate-500">{target.requestedProof}</small><button className="mt-3 inline-flex h-9 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold disabled:opacity-60" onClick={() => createExternalReviewLink(target.role)} disabled={!hydrated || creatingShare || !externalReviewReady || target.openObjections > 0}><Link2 size={15} />Create link for {target.label}</button></article>)}</div> : <p className="rounded-lg border border-dashed p-4 text-slate-500">All required reviewer roles have external signals and no open objections.</p>}
+              {reviewerTargets.length ? <div className="grid grid-cols-3 gap-3 max-lg:grid-cols-1">{reviewerTargets.map((target) => {
+                const pendingShare = pendingSharesByRole.get(target.role);
+                return <article className="rounded-lg border p-4" data-dashboard-reviewer-target={target.role} key={target.role}><div className="flex flex-wrap items-center justify-between gap-2"><strong>{target.label}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{formatReviewerStatus(target.status)}</span></div><p className="mt-2 text-sm text-slate-700">{target.reason}</p><small className="text-slate-500">{target.requestedProof}</small>{pendingShare ? <p className="mt-3 rounded-lg border bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800" data-dashboard-target-share-status={target.role}>{pendingShare.count} active external link{pendingShare.count === 1 ? "" : "s"} pending{pendingShare.lastViewedAt ? ` - last viewed ${formatRuntimeDate(pendingShare.lastViewedAt)}` : ""}</p> : null}<button className="mt-3 inline-flex h-9 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold disabled:opacity-60" onClick={() => createExternalReviewLink(target.role)} disabled={!hydrated || creatingShare || !externalReviewReady || target.openObjections > 0}><Link2 size={15} />{pendingShare ? `Create another link for ${target.label}` : `Create link for ${target.label}`}</button></article>;
+              })}</div> : <p className="rounded-lg border border-dashed p-4 text-slate-500">All required reviewer roles have external signals and no open objections.</p>}
             </div>
             <div className="mt-4 grid gap-3">
               <h3 className="text-lg font-semibold">Missing proof themes</h3>
@@ -471,6 +475,21 @@ function buildReadiness(runs: RuntimeRun[], packets: EvidencePacket[], feedback:
       detail: "Design partners, logos, SOC 2 Type II, and deployment architecture must come from the human team."
     }
   ] as const;
+}
+
+function summarizePendingSharesByRole(shares: ReviewerShareSummary[]) {
+  const pendingByRole = new Map<ReviewerFeedback["role"], { count: number; lastViewedAt?: string }>();
+  const nowMs = Date.now();
+  shares.forEach((share) => {
+    if (!share.targetRole || share.disabledAt || Date.parse(share.expiresAt) <= nowMs) return;
+    const current = pendingByRole.get(share.targetRole) ?? { count: 0 };
+    const lastViewedAt = [current.lastViewedAt, share.lastViewedAt].filter((value): value is string => Boolean(value)).sort().at(-1);
+    pendingByRole.set(share.targetRole, {
+      count: current.count + 1,
+      lastViewedAt
+    });
+  });
+  return pendingByRole;
 }
 
 function lines(value: string) {
