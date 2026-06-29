@@ -54,6 +54,26 @@ export default async function ExternalReviewPage({ params }: { params: Promise<{
           </div>
         </div>
         <section className="rounded-lg border bg-white/85 p-5">
+          <p className="font-mono text-xs font-semibold uppercase text-emerald-700">Improvement loop</p>
+          <h2 className="mt-1 text-2xl font-semibold">Review loop snapshot</h2>
+          <div className="mt-4 grid grid-cols-4 gap-3 max-lg:grid-cols-2 max-sm:grid-cols-1">
+            <Metric label="Loop status" value={formatLoopStatus(packet.reviewLoop.status)} />
+            <Metric label="Ready to send" value={packet.reviewLoop.readyForNextExternalReview ? "yes" : "no"} />
+            <Metric label="Open feedback" value={String(packet.reviewLoop.openFeedback)} />
+            <Metric label="Critical open" value={String(packet.reviewLoop.criticalOpenFeedback)} />
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-3 max-lg:grid-cols-1">
+            <div className="grid gap-2">
+              <h3 className="text-sm font-semibold uppercase text-slate-500">Next actions</h3>
+              {packet.reviewLoop.nextActions.length ? packet.reviewLoop.nextActions.map((action, index) => <div className="rounded-lg border p-3" key={`${action.type}-${action.label}-${index}`}><div className="flex flex-wrap items-center justify-between gap-2"><strong>{action.label}</strong><span className="rounded-lg border px-2 py-1 text-xs font-semibold">{action.priority}</span></div><p className="mt-1 text-sm text-slate-600">{action.requestedProof}</p></div>) : <p className="rounded-lg border border-dashed p-3 text-sm text-slate-500">No reviewer-driven next actions are open.</p>}
+            </div>
+            <div className="grid gap-2">
+              <h3 className="text-sm font-semibold uppercase text-slate-500">Human validation still required</h3>
+              {packet.reviewLoop.humanValidationRequired.map((item) => <div className="rounded-lg border bg-amber-50 p-3 text-sm text-amber-900" key={item}>{item}</div>)}
+            </div>
+          </div>
+        </section>
+        <section className="rounded-lg border bg-white/85 p-5">
           <p className="font-mono text-xs font-semibold uppercase text-emerald-700">Evidence drill-down</p>
           <h2 className="mt-1 text-2xl font-semibold">Runtime proof reviewers can inspect</h2>
           <div className="mt-4 grid gap-4">
@@ -120,4 +140,8 @@ function LineageNode({ label, blocked }: { label: string; blocked?: boolean }) {
 
 function formatDate(value: string) {
   return `${new Date(value).toISOString().slice(0, 10)} UTC`;
+}
+
+function formatLoopStatus(value: string) {
+  return value.replaceAll("-", " ");
 }

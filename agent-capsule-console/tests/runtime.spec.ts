@@ -78,6 +78,7 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(reviewerPacket.generatedFrom.scenarioCoverage.containmentRuns).toBeGreaterThan(0);
   expect(reviewerPacket.generatedFrom.missingProofThemes.some((theme: { category: string; total: number; resolved: number }) => theme.category === "compliance-mapping" && theme.total > 0 && theme.resolved > 0)).toBeTruthy();
   expect(reviewerPacket.generatedFrom.launchChecklist.every((item: { status: string }) => item.status === "ready")).toBeTruthy();
+  expect(reviewerPacket.reviewLoop.humanValidationRequired).toContain("Confidential-compute attestation requires real CPU/GPU TEE hardware and attestation-gated key release before it can be claimed.");
   expect(reviewerPacket.runs[0].evidence.publicVerifyPath).toMatch(/\/runtime\/verify\//);
   expect(reviewerPacket.reviewerFeedback.some((item: { company: string; gapCategory?: string; status: string; resolution?: string; verdict?: string; readinessScore?: number }) => item.company === company && item.gapCategory === "compliance-mapping" && item.status === "resolved" && item.resolution === resolution && item.verdict === "blocked" && item.readinessScore === 2)).toBeTruthy();
   expect(reviewerPacket.humanOnlyGaps).toContain("A published SOC 2 Type II report is not claimed by this runtime packet.");
@@ -100,6 +101,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.getByText("Allowed run").first()).toBeVisible();
   await expect(page.getByText("Containment run").first()).toBeVisible();
   await expect(page.getByText("Compliance mapping").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Review loop snapshot" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Human validation still required" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Runtime proof reviewers can inspect" })).toBeVisible();
   await expect(page.getByRole("img", { name: /External review lineage graph/ }).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Egress ledger" }).first()).toBeVisible();
@@ -118,6 +121,7 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   const packetAfterExternalFeedback = await (await page.request.get("/api/traceryx/reviewer-packet")).json();
   expect(packetAfterExternalFeedback.generatedFrom.reviewerSignal.approvalCount).toBeGreaterThan(0);
   expect(packetAfterExternalFeedback.generatedFrom.missingProofThemes.some((theme: { category: string; total: number; open: number }) => theme.category === "integration-deployment" && theme.total > 0 && theme.open > 0)).toBeTruthy();
+  expect(packetAfterExternalFeedback.reviewLoop.openFeedback).toBeGreaterThan(0);
   expect(packetAfterExternalFeedback.reviewerFeedback.some((item: { company: string; source?: string; gapCategory?: string; verdict?: string; readinessScore?: number }) => item.company === externalCompany && item.source === "external-review" && item.gapCategory === "integration-deployment" && item.verdict === "approve" && item.readinessScore === 4)).toBeTruthy();
   const criticalFeedbackResponse = await page.request.post("/api/traceryx/reviewer-feedback", {
     data: {
@@ -141,6 +145,10 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(blockedShareResponse.status()).toBe(409);
   const blockedSharePayload = await blockedShareResponse.json();
   expect(blockedSharePayload.checklist.some((item: { id: string; status: string }) => item.id === "critical-blockers" && item.status === "missing")).toBeTruthy();
+  const packetWithCriticalFeedback = await (await page.request.get("/api/traceryx/reviewer-packet")).json();
+  expect(packetWithCriticalFeedback.reviewLoop.status).toBe("blocked-by-reviewer-feedback");
+  expect(packetWithCriticalFeedback.reviewLoop.readyForNextExternalReview).toBe(false);
+  expect(packetWithCriticalFeedback.reviewLoop.nextActions.some((action: { priority: string; gapCategory?: string }) => action.priority === "critical" && action.gapCategory === "confidential-compute")).toBeTruthy();
   const resolvedCriticalResponse = await page.request.patch("/api/traceryx/reviewer-feedback", {
     data: {
       id: criticalFeedbackPayload.feedback.id,

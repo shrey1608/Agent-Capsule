@@ -24,6 +24,13 @@ export async function buildReviewerPacket(orgId: string, options?: {
   const feedbackSummary = summarizeReviewerFeedback(reviewerFeedback);
   const missingProofThemes = summarizeReviewerGapThemes(reviewerFeedback);
   const scenarioCoverage = summarizeScenarioCoverage(runs);
+  const launchChecklist = buildReviewLaunchChecklist(runs, evidencePackets, reviewerFeedback);
+  const humanOnlyGaps = [
+    "Real named design partners, buyer logos, and customer metrics must be supplied by the human team.",
+    "A published SOC 2 Type II report is not claimed by this runtime packet.",
+    "Production database, VPC sidecar architecture, and deployment controls must be verified in the target environment.",
+    "Confidential-compute attestation requires real CPU/GPU TEE hardware and attestation-gated key release before it can be claimed."
+  ];
   return {
     schema: "traceryx.reviewer_packet.v1",
     generatedAt: new Date().toISOString(),
@@ -52,8 +59,15 @@ export async function buildReviewerPacket(orgId: string, options?: {
       reviewerSignal: feedbackSummary,
       missingProofThemes,
       scenarioCoverage,
-      launchChecklist: buildReviewLaunchChecklist(runs, evidencePackets, reviewerFeedback)
+      launchChecklist
     },
+    reviewLoop: buildReviewLoopSnapshot({
+      feedback: reviewerFeedback,
+      launchChecklist,
+      missingProofThemes,
+      humanOnlyGaps,
+      includeFeedbackDetail: options?.includeFeedbackDetail !== false
+    }),
     runs: runs.map((run) => {
       const evidencePacket = evidenceByRun.get(run.id);
       return {
@@ -104,12 +118,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
           updatedAt: item.updatedAt,
           resolvedAt: item.resolvedAt
         })),
-    humanOnlyGaps: [
-      "Real named design partners, buyer logos, and customer metrics must be supplied by the human team.",
-      "A published SOC 2 Type II report is not claimed by this runtime packet.",
-      "Production database, VPC sidecar architecture, and deployment controls must be verified in the target environment.",
-      "Confidential-compute attestation requires real CPU/GPU TEE hardware and attestation-gated key release before it can be claimed."
-    ],
+    humanOnlyGaps,
     reviewerChecklist: [
       "Open the external review link or authenticated runtime workspace.",
       "Inspect at least one allowed run and one containment run.",
@@ -132,5 +141,65 @@ function summarizeReviewerFeedback(feedback: ReviewerFeedback[]) {
     needsChangesCount: feedback.filter((item) => item.verdict === "needs-changes" || !item.verdict).length,
     blockedCount: feedback.filter((item) => item.verdict === "blocked").length,
     averageReadinessScore: scored.length ? Number((scoreTotal / scored.length).toFixed(1)) : null
+  };
+}
+
+function buildReviewLoopSnapshot(input: {
+  feedback: ReviewerFeedback[];
+  launchChecklist: ReturnType<typeof buildReviewLaunchChecklist>;
+  missingProofThemes: ReturnType<typeof summarizeReviewerGapThemes>;
+  humanOnlyGaps: string[];
+  includeFeedbackDetail: boolean;
+}) {
+  const openFeedback = input.feedback.filter((item) => item.status !== "resolved");
+  const criticalOpenFeedback = openFeedback.filter((item) => item.priority === "critical" || item.verdict === "blocked");
+  const readyForNextExternalReview = input.launchChecklist.every((item) => item.status === "ready");
+  const status = criticalOpenFeedback.length
+    ? "blocked-by-reviewer-feedback"
+    : openFeedback.length
+      ? "iterating-on-feedback"
+      : readyForNextExternalReview
+        ? "ready-for-next-review"
+        : "collecting-runtime-evidence";
+  const checklistActions = input.launchChecklist
+    .filter((item) => item.status !== "ready")
+    .map((item) => ({
+      type: "launch-checklist" as const,
+      label: item.label,
+      priority: item.id === "critical-blockers" ? "critical" : "high",
+      requestedProof: item.detail
+    }));
+  const feedbackActions = input.includeFeedbackDetail
+    ? openFeedback.slice(0, 6).map((item) => ({
+        type: "reviewer-feedback" as const,
+        label: item.company,
+        priority: item.priority,
+        gapCategory: item.gapCategory,
+        reviewerRole: item.role,
+        verdict: item.verdict ?? "needs-changes",
+        requestedProof: item.requestedProof,
+        status: item.status
+      }))
+    : input.missingProofThemes.filter((theme) => theme.open > 0).slice(0, 6).map((theme) => ({
+        type: "missing-proof-theme" as const,
+        label: theme.label,
+        priority: theme.critical > 0 || theme.blocked > 0 ? "critical" : "high",
+        gapCategory: theme.category,
+        open: theme.open,
+        requestedProof: theme.proofPrompt
+      }));
+  return {
+    status,
+    readyForNextExternalReview,
+    openFeedback: openFeedback.length,
+    criticalOpenFeedback: criticalOpenFeedback.length,
+    resolvedFeedback: input.feedback.filter((item) => item.status === "resolved").length,
+    unresolvedByPriority: {
+      critical: openFeedback.filter((item) => item.priority === "critical").length,
+      high: openFeedback.filter((item) => item.priority === "high").length,
+      medium: openFeedback.filter((item) => item.priority === "medium").length
+    },
+    nextActions: [...checklistActions, ...feedbackActions],
+    humanValidationRequired: input.humanOnlyGaps
   };
 }
