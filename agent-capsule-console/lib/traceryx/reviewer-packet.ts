@@ -112,6 +112,7 @@ export async function buildReviewerPacket(orgId: string, options?: {
       : reviewerFeedback.map((item) => ({
           id: item.id,
           role: item.role,
+          targetRole: item.targetRole,
           company: item.company,
           gapCategory: item.gapCategory,
           objection: item.blocker,

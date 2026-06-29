@@ -341,6 +341,7 @@ export async function saveExternalReviewerFeedback(token: string, input: {
       userId: `external:${share.id}`,
       shareId: share.id,
       source: "external-review",
+      targetRole: share.targetRole,
       role: input.role,
       company: input.company,
       gapCategory: input.gapCategory ?? "runtime-evidence",

@@ -27,6 +27,7 @@ function publicReviewerReceipt(feedback: ReviewerFeedback) {
     role: feedback.role,
     company: feedback.company,
     gapCategory: feedback.gapCategory,
+    targetRole: feedback.targetRole,
     priority: feedback.priority,
     verdict: feedback.verdict ?? "needs-changes",
     readinessScore: feedback.readinessScore ?? 3,

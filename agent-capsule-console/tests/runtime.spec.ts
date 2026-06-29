@@ -198,7 +198,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.getByText("Feedback recorded.")).toBeVisible({ timeout: 10_000 });
   const publicReviewReceipt = page.locator("[data-public-review-receipt]");
   await expect(publicReviewReceipt.getByText(externalCompany)).toBeVisible();
-  await expect(publicReviewReceipt.getByText("startup founder")).toBeVisible();
+  await expect(publicReviewReceipt.getByText("Target role")).toBeVisible();
+  await expect(publicReviewReceipt.getByText("startup founder", { exact: true })).toHaveCount(2);
   await expect(publicReviewReceipt.getByText("approve")).toBeVisible();
   await expect(publicReviewReceipt.getByText("4/5")).toBeVisible();
   await expect(publicReviewReceipt.getByText("external review")).toBeVisible();
@@ -216,7 +217,7 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   expect(packetAfterExternalFeedback.generatedFrom.reviewerCoverage.missingExternalRoles).not.toContain("Startup founder");
   expect(packetAfterExternalFeedback.generatedFrom.reviewerCoverage.roles.some((role: { role: string; approvals: number; external: number; status: string }) => role.role === "startup-founder" && role.approvals > 0 && role.external > 0 && role.status === "covered")).toBeTruthy();
   expect(packetAfterExternalFeedback.reviewLoop.nextReviewerTargets.some((target: { role: string }) => target.role === "startup-founder")).toBeFalsy();
-  expect(packetAfterExternalFeedback.reviewerFeedback.some((item: { company: string; source?: string; gapCategory?: string; verdict?: string; readinessScore?: number; objection?: string; blocker?: string; requestedProof?: string; priority?: string }) => item.company === externalCompany && item.source === "external-review" && item.gapCategory === "integration-deployment" && item.verdict === "approve" && item.readinessScore === 4 && item.priority === "medium" && item.objection === "Approved after reviewing the external TracerYX evidence." && item.blocker === item.objection && item.requestedProof === "Reviewer reported no blocking missing proof in this review round.")).toBeTruthy();
+  expect(packetAfterExternalFeedback.reviewerFeedback.some((item: { company: string; source?: string; targetRole?: string; gapCategory?: string; verdict?: string; readinessScore?: number; objection?: string; blocker?: string; requestedProof?: string; priority?: string }) => item.company === externalCompany && item.source === "external-review" && item.targetRole === "startup-founder" && item.gapCategory === "integration-deployment" && item.verdict === "approve" && item.readinessScore === 4 && item.priority === "medium" && item.objection === "Approved after reviewing the external TracerYX evidence." && item.blocker === item.objection && item.requestedProof === "Reviewer reported no blocking missing proof in this review round.")).toBeTruthy();
   const approvedFeedbackShareResponse = await page.request.post("/api/traceryx/reviewer-share");
   expect(approvedFeedbackShareResponse.ok()).toBeTruthy();
   const highNeedsChangesResponse = await page.request.post("/api/traceryx/reviewer-feedback", {
@@ -295,6 +296,7 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.locator('[data-dashboard-resolved-improvement="confidential-compute"]').getByText("1 resolved / 0 open")).toBeVisible();
   const externalFeedbackCard = page.locator("[data-feedback-id]").filter({ hasText: externalCompany });
   await expect(externalFeedbackCard.getByText("Source: external review")).toBeVisible();
+  await expect(externalFeedbackCard.getByText("Target: Startup founder")).toBeVisible();
   const createdShareAfterReload = page.locator(`[data-share-id="${createdShareId}"]`);
   await expect(createdShareAfterReload).toBeVisible();
   const disableShareResponsePromise = page.waitForResponse((response) => response.url().includes("/api/traceryx/reviewer-share") && response.request().method() === "PATCH");

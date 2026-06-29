@@ -199,6 +199,7 @@ export type ReviewerFeedback = {
   userId: string;
   shareId?: string;
   source?: "dashboard" | "external-review";
+  targetRole?: ReviewerRole;
   role: ReviewerRole;
   company: string;
   gapCategory?: ReviewerGapCategory;
