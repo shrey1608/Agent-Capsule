@@ -1,0 +1,11 @@
+.git
+.next
+.traceryx-runtime
+coverage
+node_modules
+playwright-report
+test-results
+.env
+.env.*
+!.env.example
+npm-debug.log*

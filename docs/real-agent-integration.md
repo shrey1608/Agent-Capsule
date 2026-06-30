@@ -19,7 +19,7 @@ If any of those are missing, the launcher should not print a private local revie
 
 | Agent surface | Wrap here | Expected span | Required destination |
 | --- | --- | --- | --- |
-| OpenAI, Anthropic, local model, or hosted model SDK call | The narrow function that sends the prompt/messages and receives the model response | `model_call` | Model provider or internal model endpoint |
+| OpenAI, local model, or hosted model SDK call | The narrow function that sends the prompt/messages and receives the model response | `model_call` | Model provider or internal model endpoint |
 | Tool function, plugin, MCP server call, or business action | The function that sends data to the tool boundary | `tool_call` | Tool, service, or external API |
 | Retrieval or RAG lookup | The retriever/search function that sends query/context to an index or vector store | `retrieval_call` or `tool_call` | Vector store, search service, or database |
 | HTTP client egress | The wrapper around the request method or service client | `tool_call` or `network_egress` | External service domain |
@@ -106,8 +106,8 @@ const capsule = new Capsule({ mode: "observe", policy, agentName: "invoice-agent
 const model = capsule.wrapModel("model.complete", {
   id: "primary_model",
   type: "model_provider",
-  domain: "api.anthropic.com",
-  provider: "Anthropic",
+  domain: "api.openai.com",
+  provider: "OpenAI",
   risk: "high"
 }, async (messages) => ({ decision: "review_required" }));
 

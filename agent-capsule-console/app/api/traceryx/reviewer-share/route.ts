@@ -33,7 +33,9 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const session = await requireRuntimeSession();
-    const body = shareSchema.parse(await request.json().catch(() => ({})));
+    const rawBody = await request.text();
+    const parsedBody = rawBody.trim() ? JSON.parse(rawBody) : {};
+    const body = shareSchema.parse(parsedBody ?? {});
     const [runs, evidencePackets, reviewerFeedback] = await Promise.all([
       listRuntimeRuns(session.orgId),
       listEvidencePackets(session.orgId),

@@ -1,0 +1,44 @@
+{
+  "schema": "traceryx.latency_report.v1",
+  "measuredAt": "2026-06-30T22:35:11.613Z",
+  "baseUrl": "http://127.0.0.1:3021",
+  "scenarioId": "claims-refund",
+  "runs": 17,
+  "warmup": 3,
+  "rateLimitNote": "Default 17 measured runs plus 3 warmup requests fits the runtime's 20-run per-org pilot rate limit.",
+  "executionMode": "local-deterministic-loop",
+  "providerPacketExcluded": true,
+  "note": "This measures the local deterministic sidecar/runtime boundary path. It is not the live OpenAI proof packet.",
+  "request": {
+    "count": 17,
+    "minMs": 88.633,
+    "p50Ms": 113.352,
+    "p95Ms": 152.171,
+    "p99Ms": 152.171,
+    "maxMs": 152.171
+  },
+  "policyBoundary": {
+    "count": 68,
+    "minMs": 0,
+    "p50Ms": 0,
+    "p95Ms": 0,
+    "p99Ms": 1,
+    "maxMs": 1
+  },
+  "toolBoundary": {
+    "count": 68,
+    "minMs": 0,
+    "p50Ms": 0,
+    "p95Ms": 0,
+    "p99Ms": 1,
+    "maxMs": 1
+  },
+  "egressBoundary": {
+    "count": 68,
+    "minMs": 0,
+    "p50Ms": 0,
+    "p95Ms": 0,
+    "p99Ms": 1,
+    "maxMs": 1
+  }
+}

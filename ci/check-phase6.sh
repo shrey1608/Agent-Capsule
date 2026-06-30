@@ -10,7 +10,7 @@ python3 -m unittest cli/tests/test_cli.py
 
 PYTHONPATH=ci python3 ci/validate-json-file.py \
   schemas/safe-trace.schema.json \
-  agent-capsule-console/fixtures/safe-trace-import.json
+  fixtures/safe-traces/failed-run-safe-trace.json
 
 repo_root="$PWD"
 tmp_dir="${TMPDIR:-/tmp}/agent-capsule-phase6-safe-export"

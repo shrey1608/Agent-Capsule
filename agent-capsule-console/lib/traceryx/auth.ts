@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
 import { signJwt, verifyJwt } from "@/lib/traceryx/crypto";
-import { findRuntimeUserById } from "@/lib/traceryx/store";
+import { consumeOrgApiKey, findRuntimeUserById } from "@/lib/traceryx/store";
 import type { RuntimeSession } from "@/lib/traceryx/types";
 
 export const runtimeSessionCookie = "traceryx_runtime_session";
@@ -38,11 +38,41 @@ export async function requireRuntimeSession() {
   return session;
 }
 
+function apiKeyFromRequest(request: Request) {
+  const authHeader = request.headers.get("authorization")?.trim() ?? "";
+  if (authHeader.toLowerCase().startsWith("bearer ")) return authHeader.slice(7).trim();
+  return request.headers.get("x-traceryx-api-key")?.trim() ?? null;
+}
+
+export async function sessionFromApiKey(token: string | undefined | null): Promise<RuntimeSession | null> {
+  if (!token) return null;
+  const apiKey = await consumeOrgApiKey(token);
+  if (!apiKey) return null;
+  return {
+    userId: `api_key:${apiKey.id}`,
+    orgId: apiKey.orgId,
+    email: `api-key:${apiKey.prefix}`,
+    name: apiKey.label
+  };
+}
+
+export async function requireRuntimeIngestSession(request: Request) {
+  const cookieSession = await getRuntimeSession();
+  if (cookieSession) return cookieSession;
+  const apiKeySession = await sessionFromApiKey(apiKeyFromRequest(request));
+  if (!apiKeySession) throw new Error("Authentication required.");
+  return apiKeySession;
+}
+
+function isSecureRuntimeCookie() {
+  return process.env.NODE_ENV === "production" && process.env.TRACERYX_INSECURE_LOCAL_COOKIES !== "1";
+}
+
 export function attachRuntimeSession(response: NextResponse, session: RuntimeSession) {
   response.cookies.set(runtimeSessionCookie, makeSessionToken(session), {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: isSecureRuntimeCookie(),
     path: "/",
     maxAge: 60 * 60 * 8
   });
@@ -53,7 +83,7 @@ export function clearRuntimeSession(response: NextResponse) {
   response.cookies.set(runtimeSessionCookie, "", {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: isSecureRuntimeCookie(),
     path: "/",
     maxAge: 0
   });

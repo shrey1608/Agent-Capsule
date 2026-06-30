@@ -42,7 +42,11 @@ function fromB64url(input: string) {
 }
 
 function jwtSecret() {
-  return process.env.TRACERYX_JWT_SECRET ?? "local-traceryx-console-secret";
+  if (process.env.TRACERYX_JWT_SECRET) return process.env.TRACERYX_JWT_SECRET;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("TRACERYX_JWT_SECRET is required in production.");
+  }
+  return "local-traceryx-console-secret";
 }
 
 export function signJwt(payload: Record<string, unknown>, expiresInSeconds = 60 * 60 * 8) {

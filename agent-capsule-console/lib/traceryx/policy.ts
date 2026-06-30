@@ -1,7 +1,8 @@
 import { sha256 } from "@/lib/traceryx/crypto";
+import { buildControls as buildEvidenceControls } from "@/lib/traceryx/controls";
+import { defaultToolRegistry } from "@/lib/traceryx/tools";
 import type {
   BoundaryPolicy,
-  ControlResult,
   DataClass,
   EgressLedgerEntry,
   LineageEdge,
@@ -81,19 +82,7 @@ export function redactPayload<T>(value: T): T {
 }
 
 export function destinationForTool(toolName: string, input: unknown) {
-  if (toolName === "lookupCustomer") return "crm.traceryx.local";
-  if (toolName === "fetchOrder") return "orders.traceryx.local";
-  if (toolName === "chargeRefund") return "payments.traceryx.local";
-  if (toolName === "sendResolution") {
-    const destinationUrl = (input as { destinationUrl?: string } | null)?.destinationUrl;
-    if (!destinationUrl) return "support.traceryx.local";
-    try {
-      return new URL(destinationUrl).host;
-    } catch {
-      return "invalid-destination";
-    }
-  }
-  return "unknown";
+  return defaultToolRegistry.resolveDestination(toolName, input);
 }
 
 export function evaluatePolicy(options: {
@@ -107,7 +96,7 @@ export function evaluatePolicy(options: {
   const dataClasses = classifyPayload(input);
   const text = JSON.stringify(input).toLowerCase();
   if (policy.promptInjectionScreens.some((needle) => text.includes(needle))) {
-    return { toolName, destination, action: "blocked", allowed: false, dataClasses, reason: "Prompt-injection screen matched policy deny terms." };
+    return { toolName, destination, action: "blocked", allowed: false, dataClasses, reason: "Keyword injection screen matched policy deny terms." };
   }
   if (!policy.destinationAllowlist.includes(destination)) {
     return { toolName, destination, action: "blocked", allowed: false, dataClasses, reason: `Destination ${destination} is not on the allowlist.` };
@@ -125,9 +114,15 @@ export function evaluatePolicy(options: {
     return { toolName, destination, action: "blocked", allowed: false, dataClasses, reason: "Secret egress is blocked by policy." };
   }
   if (dataClasses.includes("payment")) {
+    if (policy.paymentEgress === "block") {
+      return { toolName, destination, action: "blocked", allowed: false, dataClasses, reason: "Payment data egress is blocked by policy." };
+    }
     return { toolName, destination, action: "hashed", allowed: true, dataClasses, reason: "Payment data was hashed before egress." };
   }
   if (dataClasses.includes("PII")) {
+    if (policy.piiEgress === "block") {
+      return { toolName, destination, action: "blocked", allowed: false, dataClasses, reason: "PII egress is blocked by policy." };
+    }
     return { toolName, destination, action: "redacted", allowed: true, dataClasses, reason: "PII was redacted before egress." };
   }
   return { toolName, destination, action: "allowed", allowed: true, dataClasses, reason: "Payload satisfied destination and data-class policy." };
@@ -178,14 +173,6 @@ export function buildEgressLedger(executions: ToolExecution[]): EgressLedgerEntr
   return Array.from(ledger.values());
 }
 
-export function buildControls(decisions: PolicyDecision[]): ControlResult[] {
-  const everyDecisionRecorded = decisions.length > 0;
-  const secretsBlocked = decisions.every((decision) => !decision.dataClasses.includes("secret") || !decision.allowed);
-  const paymentsProtected = decisions.every((decision) => !decision.dataClasses.includes("payment") || decision.action === "hashed" || !decision.allowed);
-  return [
-    { framework: "SOC 2", control: "CC6.6 Logical access and egress restrictions", status: everyDecisionRecorded ? "pass" : "fail", evidence: "Every tool boundary records allow, redact, hash, or block." },
-    { framework: "GDPR Article 32", control: "Security of processing and confidentiality", status: secretsBlocked ? "pass" : "fail", evidence: "PII is redacted and secret egress is blocked before external execution." },
-    { framework: "PCI-DSS", control: "Account data protection", status: paymentsProtected ? "pass" : "fail", evidence: "Payment-class data is hashed or blocked at egress." },
-    { framework: "EU AI Act", control: "High-risk AI logging and traceability", status: everyDecisionRecorded ? "pass" : "fail", evidence: "The run includes OTel-shaped spans, lineage, and signed evidence." }
-  ];
+export function buildControls(decisions: PolicyDecision[]) {
+  return buildEvidenceControls({ runId: "run_unscoped", decisions, spans: [], egressLedger: [] });
 }

@@ -20,7 +20,7 @@ raise SystemExit("No free localhost port found for Playwright")
 PY
   )"
   export PLAYWRIGHT_PORT
-  export PLAYWRIGHT_WEB_SERVER_COMMAND="npm run start -- --port ${PLAYWRIGHT_PORT}"
+  export PLAYWRIGHT_WEB_SERVER_COMMAND="TRACERYX_ALLOW_LOCAL_AGENT=1 TRACERYX_RUNTIME_DATA_NAMESPACE=playwright TRACERYX_JWT_SECRET=playwright-runtime-secret TRACERYX_INSECURE_LOCAL_COOKIES=1 npm run start -- --port ${PLAYWRIGHT_PORT}"
 fi
 
 bash ci/check-phase7.sh

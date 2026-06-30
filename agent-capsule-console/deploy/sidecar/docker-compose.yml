@@ -1,0 +1,23 @@
+services:
+  traceryx-sidecar:
+    build:
+      context: ../..
+    image: traceryx-sidecar:local
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      TRACERYX_JWT_SECRET: "${TRACERYX_JWT_SECRET:?set TRACERYX_JWT_SECRET}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      OPENAI_MODEL: "${OPENAI_MODEL:-gpt-5.5}"
+      TRACERYX_ALLOW_LOCAL_AGENT: "0"
+      TRACERYX_RUNTIME_DATA_NAMESPACE: "sidecar"
+      TRACERYX_OTLP_ENDPOINT: "${TRACERYX_OTLP_ENDPOINT:-}"
+      TRACERYX_OTLP_HEADERS: "${TRACERYX_OTLP_HEADERS:-}"
+    volumes:
+      - traceryx-runtime:/app/.traceryx-runtime
+
+volumes:
+  traceryx-runtime:

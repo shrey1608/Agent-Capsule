@@ -106,6 +106,11 @@ export type ControlResult = {
   control: string;
   status: "pass" | "fail" | "not_applicable";
   evidence: string;
+  evidencePointer: {
+    type: "decision" | "span" | "ledger" | "run";
+    id: string;
+    field?: string;
+  };
 };
 
 export type RuntimeRun = {
@@ -117,7 +122,9 @@ export type RuntimeRun = {
   scenarioId: string;
   prompt: string;
   model: string;
-  executionMode: "llm-tool-loop" | "local-deterministic-loop";
+  executionMode: "llm-tool-loop" | "local-deterministic-loop" | "otel-ingest";
+  source: "openai-chatgpt" | "local-ci" | "otel-ingest";
+  policyVersion: number;
   status: RunStatus;
   summary: string;
   finalAnswer: string;
@@ -133,8 +140,96 @@ export type RuntimeRun = {
   error?: string;
 };
 
+export type TraceTrustRecord = {
+  schema: "trace.trust_record.v0";
+  eat_profile: string;
+  subject: {
+    id: string;
+    trace_id: string;
+    run_id: string;
+    agent_name: string;
+    created_at: string;
+    completed_at: string;
+    status: RunStatus;
+  };
+  model: {
+    provider: string;
+    name: string;
+  };
+  runtime: {
+    execution_mode: RuntimeRun["executionMode"];
+    source: RuntimeRun["source"];
+    environment: "in-vpc-sidecar" | "hosted-viewer" | "local-ci";
+    span_count: number;
+    tool_call_count: number;
+    otel_exported: boolean;
+  };
+  policy: {
+    version: number;
+    decisions: Array<{
+      id: string;
+      tool: string;
+      destination: string;
+      action: Disposition;
+      allowed: boolean;
+      data_class: DataClass[];
+      reason: string;
+      at: string;
+    }>;
+  };
+  data_class: Array<{
+    name: DataClass;
+    decisions: Array<{
+      decision_id: string;
+      destination: string;
+      disposition: Disposition;
+      allowed: boolean;
+    }>;
+  }>;
+  tool_transcript: Array<{
+    id: string;
+    tool_call_id: string;
+    tool_name: string;
+    destination: string;
+    input_hash: string;
+    payload_bytes: number;
+    decision_id: string;
+    started_at: string;
+    ended_at: string;
+  }>;
+  build_provenance: {
+    generator: "traceryx";
+    packet_schema: EvidencePacketBody["schema"];
+    previous_packet_hash: string | null;
+    generated_at: string;
+  };
+  appraisal: {
+    verdict: "pass" | "fail";
+    control_pass_count: number;
+    control_fail_count: number;
+    controls: Array<{
+      framework: ControlResult["framework"];
+      control: string;
+      status: ControlResult["status"];
+      evidence_pointer: ControlResult["evidencePointer"];
+    }>;
+    limitations: string[];
+  };
+  transparency: {
+    public_verify_path: string;
+    offline_verifier_path: string;
+    packet_spec_path: string;
+    threat_model_path: string;
+    tamper_evident_not_tamper_proof: true;
+  };
+  cnf: {
+    kid: string;
+    alg: "Ed25519";
+  };
+};
+
 export type EvidencePacketBody = {
-  schema: "traceryx.evidence.v1";
+  schema: "traceryx.evidence.v1" | "traceryx.evidence.v2";
   run: {
     id: string;
     traceId: string;
@@ -142,15 +237,21 @@ export type EvidencePacketBody = {
     status: RunStatus;
     model: string;
     executionMode: RuntimeRun["executionMode"];
+    source: RuntimeRun["source"];
+    policyVersion: number;
     createdAt: string;
     completedAt: string;
+  };
+  chain: {
+    prevPacketHash: string | null;
   };
   timeline: Array<{ at: string; spanId: string; name: string; kind: SpanKind; status: string }>;
   lineage: RuntimeRun["lineage"];
   egressLedger: EgressLedgerEntry[];
   policyControls: PolicyDecision[];
   complianceControls: ControlResult[];
-  otel: { resource: Record<string, string>; spans: OTelSpan[] };
+  otel: unknown;
+  traceClaim: TraceTrustRecord;
   limitations: string[];
 };
 
@@ -160,10 +261,22 @@ export type EvidencePacket = {
   orgId: string;
   createdAt: string;
   canonicalHash: string;
+  prevPacketHash: string | null;
   signature: string;
   signatureAlgorithm: "Ed25519";
   keyId: string;
   packet: EvidencePacketBody;
+};
+
+export type PolicyAuditEntry = {
+  id: string;
+  orgId: string;
+  actorUserId: string;
+  actorEmail: string;
+  previousVersion: number;
+  nextVersion: number;
+  changedAt: string;
+  changes: Array<{ field: string; before: unknown; after: unknown }>;
 };
 
 export type SigningKeyRecord = {
@@ -173,13 +286,27 @@ export type SigningKeyRecord = {
   createdAt: string;
 };
 
+export type OrgApiKey = {
+  id: string;
+  orgId: string;
+  label: string;
+  tokenHash: string;
+  prefix: string;
+  createdByUserId: string;
+  createdAt: string;
+  lastUsedAt?: string;
+  revokedAt?: string;
+};
+
 export type RuntimeData = {
   users: RuntimeUser[];
   organizations: RuntimeOrganization[];
   runs: RuntimeRun[];
   evidencePackets: EvidencePacket[];
+  policyAudit: PolicyAuditEntry[];
   reviewerFeedback: ReviewerFeedback[];
   reviewerShares: ReviewerShare[];
+  orgApiKeys: OrgApiKey[];
   signingKey: SigningKeyRecord;
 };
 

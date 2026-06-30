@@ -270,12 +270,12 @@ CHECKS = [
     ),
     ParityCheck(
         check_id="local_jwt_reviewer_access",
-        title="JWT-scoped local reviewer access",
-        intent="Use short-lived bearer JWT access for localhost review without hosted login or raw session tokens by default.",
+        title="JWT-scoped runtime and reviewer access",
+        intent="Use httpOnly JWT sessions and bearer API keys for runtime review and ingest without raw session tokens by default.",
         evidence=(
             EvidenceFile("local-api/src/agent_capsule_local_api/server.py", ("JWT_AUDIENCE", "JWT_ISSUER", "allow_raw_session_token: bool = False")),
-            EvidenceFile("agent-capsule-console/lib/api-client.ts", ("Authorization", "Bearer")),
-            EvidenceFile("agent-capsule-console/tests/console.spec.ts", ("signed JWT is never sent to a non-loopback bridge URL", "local API bridge response renders through evaluation token")),
+            EvidenceFile("agent-capsule-console/lib/traceryx/auth.ts", ("httpOnly", "sameSite", "authorization", "bearer")),
+            EvidenceFile("agent-capsule-console/tests/runtime-api.spec.ts", ("authorization: `Bearer ${createKeyPayload.token}`", "expect(revokedIngest.status()).toBe(401)")),
             EvidenceFile("SECURITY.md", ("Raw session-token authentication is disabled", "Tokens include issuer, audience, subject, company, issue time, expiry, JWT ID, role, and a `sid` session-binding hash")),
         ),
     ),

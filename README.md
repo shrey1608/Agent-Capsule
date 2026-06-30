@@ -1,3 +1,9 @@
+# TracerYX / Agent Capsule
+
+Current product path: TracerYX is the in-VPC sidecar and offline-verifiable evidence-packet runtime for regulated AI-agent pilots. The dashboard is a thin viewer; the signed packet, verifier, sidecar deployment, and policy boundary are the product. See [docs/REPO_STRUCTURE.md](docs/REPO_STRUCTURE.md), [docs/SIDECAR_DEPLOYMENT.md](docs/SIDECAR_DEPLOYMENT.md), and [agent-capsule-console/README.md](agent-capsule-console/README.md).
+
+The older Agent Capsule SDK/local-review modules remain in this repository because they still support real-agent instrumentation, conformance fixtures, local customer-safe evidence generation, and CI gates.
+
 # Agent Capsule
 
 Agent Capsule is an open-source, local-first SDK and CLI for instrumenting AI agent workflows, recording encrypted local traces, evaluating data-movement policy, and exporting safe evidence without Agent Capsule uploading or exporting plaintext prompts, documents, tool payloads, model outputs, secrets, or user identifiers.

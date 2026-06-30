@@ -2,12 +2,21 @@ import type { RuntimeRun } from "@/lib/traceryx/types";
 
 export function LineageFlow({ run }: { run?: RuntimeRun | null }) {
   if (!run?.toolExecutions.length) {
-    return <div className="grid min-h-64 place-items-center rounded-lg border border-dashed text-slate-500">Run an agent to generate lineage.</div>;
+    return (
+      <div className="lineage-empty">
+        <div className="lineage-empty-path" aria-hidden="true">
+          <Node label="Agent" tone="agent" />
+          <Node label="Tool" />
+          <Node label="Destination" tone="destination" />
+        </div>
+        <p>No lineage recorded yet.</p>
+      </div>
+    );
   }
   return (
-    <div className="grid gap-3 rounded-lg border bg-white p-4" role="img" aria-label="Run data-lineage graph">
+    <div className="lineage-flow" role="img" aria-label="Run data-lineage graph">
       {run.toolExecutions.map((execution) => (
-        <div key={execution.id} className="grid min-h-16 grid-cols-[1fr_.8fr_1fr_.8fr_1.15fr] items-center gap-2 max-lg:grid-cols-1">
+        <div key={execution.id} className="lineage-flow-row">
           <Node label="TracerYX Agent" tone="agent" />
           <Edge classes={execution.decision.dataClasses.join(" / ")} action={execution.decision.action} />
           <Node label={execution.toolName} />
@@ -20,15 +29,15 @@ export function LineageFlow({ run }: { run?: RuntimeRun | null }) {
 }
 
 function Node({ label, tone }: { label: string; tone?: "agent" | "destination" | "blocked" }) {
-  const color = tone === "agent" ? "bg-emerald-50" : tone === "blocked" ? "bg-red-50 text-red-700" : tone === "destination" ? "bg-blue-50" : "bg-white";
-  return <div className={`grid min-h-14 place-items-center overflow-hidden rounded-lg border px-3 text-center text-sm font-semibold ${color}`}>{label}</div>;
+  const color = tone === "agent" ? "bg-accent text-foreground" : tone === "blocked" ? "bg-destructive/10 text-destructive" : tone === "destination" ? "bg-muted text-foreground" : "bg-card text-foreground";
+  return <div className={`lineage-node ${color}`}>{label}</div>;
 }
 
 function Edge({ classes, action }: { classes: string; action: string }) {
-  const color = action === "blocked" ? "text-red-700" : action === "hashed" ? "text-blue-700" : "text-emerald-700";
+  const color = action === "blocked" ? "text-destructive" : action === "hashed" ? "text-brand" : "text-foreground";
   return (
-    <div className="grid min-h-14 place-items-center rounded-lg border bg-slate-50 px-3 text-center">
-      <span className="text-xs font-semibold text-slate-700">{classes}</span>
+    <div className="lineage-edge">
+      <span className="text-xs font-semibold text-muted-foreground">{classes}</span>
       <strong className={`text-xs uppercase ${color}`}>{action}</strong>
     </div>
   );

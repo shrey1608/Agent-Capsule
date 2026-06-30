@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { generateEd25519KeyPair, id, randomToken, sha256 } from "@/lib/traceryx/crypto";
 import { defaultPolicy } from "@/lib/traceryx/policy";
-import type { EvidencePacket, ReviewerFeedback, ReviewerRole, ReviewerShare, RuntimeData, RuntimeRun, RuntimeUser } from "@/lib/traceryx/types";
+import type { EvidencePacket, OrgApiKey, ReviewerFeedback, ReviewerRole, ReviewerShare, RuntimeData, RuntimeRun, RuntimeSession, RuntimeUser } from "@/lib/traceryx/types";
 import type { BoundaryPolicy } from "@/lib/traceryx/types";
 
 let queue: Promise<unknown> = Promise.resolve();
@@ -47,8 +47,10 @@ async function initialData(): Promise<RuntimeData> {
     ],
     runs: [],
     evidencePackets: [],
+    policyAudit: [],
     reviewerFeedback: [],
     reviewerShares: [],
+    orgApiKeys: [],
     signingKey: {
       keyId: "traceryx-ed25519-local",
       publicKeyPem: key.publicKeyPem,
@@ -69,11 +71,20 @@ function normalizeRuntimeData(data: RuntimeData): RuntimeData {
           name: "TracerYX Evaluation Org",
           policy: defaultPolicy,
           createdAt: now()
-        }],
-    runs: data.runs ?? [],
-    evidencePackets: data.evidencePackets ?? [],
+    }],
+    runs: (data.runs ?? []).map((run) => ({
+      ...run,
+      source: run.source ?? (run.executionMode === "local-deterministic-loop" ? "local-ci" : "openai-chatgpt"),
+      policyVersion: run.policyVersion ?? Number(run.spans?.[0]?.attributes?.["traceryx.policy.version"] ?? 1)
+    })),
+    evidencePackets: (data.evidencePackets ?? []).map((packet) => ({
+      ...packet,
+      prevPacketHash: packet.prevPacketHash ?? packet.packet?.chain?.prevPacketHash ?? null
+    })),
+    policyAudit: data.policyAudit ?? [],
     reviewerFeedback: data.reviewerFeedback ?? [],
-    reviewerShares: data.reviewerShares ?? []
+    reviewerShares: data.reviewerShares ?? [],
+    orgApiKeys: data.orgApiKeys ?? []
   };
 }
 
@@ -186,12 +197,36 @@ export async function getRuntimeOrganization(orgId = "org_default") {
   return data.organizations.find((org) => org.id === orgId) ?? data.organizations[0];
 }
 
-export async function updateRuntimePolicy(orgId: string, policy: BoundaryPolicy) {
+function diffPolicy(before: BoundaryPolicy, after: BoundaryPolicy) {
+  const fields: Array<keyof BoundaryPolicy> = ["destinationAllowlist", "piiEgress", "secretEgress", "paymentEgress", "actionCeilings", "promptInjectionScreens"];
+  return fields
+    .filter((field) => JSON.stringify(before[field]) !== JSON.stringify(after[field]))
+    .map((field) => ({ field, before: before[field], after: after[field] }));
+}
+
+export async function updateRuntimePolicy(orgId: string, policy: BoundaryPolicy, actor?: RuntimeSession) {
   await mutateRuntimeData((data) => {
     const org = data.organizations.find((organization) => organization.id === orgId);
     if (!org) throw new Error("Organization not found.");
+    const previousPolicy = structuredClone(org.policy);
     org.policy = policy;
+    const changes = diffPolicy(previousPolicy, policy);
+    data.policyAudit.unshift({
+      id: id("paud"),
+      orgId,
+      actorUserId: actor?.userId ?? "system",
+      actorEmail: actor?.email ?? "system",
+      previousVersion: previousPolicy.version,
+      nextVersion: policy.version,
+      changedAt: now(),
+      changes
+    });
   });
+}
+
+export async function listPolicyAudit(orgId: string) {
+  const data = await readRuntimeData();
+  return data.policyAudit.filter((entry) => entry.orgId === orgId).sort((a, b) => b.changedAt.localeCompare(a.changedAt));
 }
 
 export async function listRuntimeRuns(orgId: string) {
@@ -207,6 +242,11 @@ export async function getLatestRuntimeRun() {
 export async function getRuntimeRun(runId: string) {
   const data = await readRuntimeData();
   return data.runs.find((run) => run.id === runId) ?? null;
+}
+
+export async function getRuntimeRunForOrg(orgId: string, runId: string) {
+  const data = await readRuntimeData();
+  return data.runs.find((run) => run.orgId === orgId && run.id === runId) ?? null;
 }
 
 export async function saveRuntimeRun(run: RuntimeRun) {
@@ -225,6 +265,30 @@ export async function listEvidencePackets(orgId: string) {
 export async function getEvidencePacket(packetId: string) {
   const data = await readRuntimeData();
   return data.evidencePackets.find((packet) => packet.id === packetId) ?? null;
+}
+
+export async function getEvidencePacketForOrg(orgId: string, packetId: string) {
+  const data = await readRuntimeData();
+  return data.evidencePackets.find((packet) => packet.orgId === orgId && packet.id === packetId) ?? null;
+}
+
+export async function getLatestEvidencePacket(orgId: string) {
+  const data = await readRuntimeData();
+  return data.evidencePackets.filter((packet) => packet.orgId === orgId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
+}
+
+export async function getPreviousEvidencePacket(packet: EvidencePacket) {
+  const previousHash = packet.prevPacketHash ?? packet.packet.chain?.prevPacketHash ?? null;
+  if (!previousHash) return null;
+  const data = await readRuntimeData();
+  return data.evidencePackets.find((candidate) => candidate.orgId === packet.orgId && candidate.canonicalHash === previousHash) ?? null;
+}
+
+export async function getEvidenceChainHead(orgId?: string) {
+  const data = await readRuntimeData();
+  const packets = orgId ? data.evidencePackets.filter((packet) => packet.orgId === orgId) : data.evidencePackets;
+  const head = packets.sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
+  return head ? { packetId: head.id, runId: head.runId, canonicalHash: head.canonicalHash, createdAt: head.createdAt } : null;
 }
 
 export async function saveEvidencePacket(packet: EvidencePacket) {
@@ -370,4 +434,57 @@ export async function saveExternalReviewerFeedback(token: string, input: {
 export async function getRuntimeSigningKey() {
   const data = await readRuntimeData();
   return data.signingKey;
+}
+
+function isOrgApiKeyActive(apiKey: OrgApiKey) {
+  return !apiKey.revokedAt;
+}
+
+export async function listOrgApiKeys(orgId: string) {
+  const data = await readRuntimeData();
+  return data.orgApiKeys
+    .filter((apiKey) => apiKey.orgId === orgId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function createOrgApiKey(input: {
+  orgId: string;
+  createdByUserId: string;
+  label?: string;
+}) {
+  const token = `trx_${randomToken(32)}`;
+  const apiKey = await mutateRuntimeData<OrgApiKey>((data) => {
+    const createdAt = now();
+    const record: OrgApiKey = {
+      id: id("oak"),
+      orgId: input.orgId,
+      label: input.label?.trim() || `OTLP ingest key ${createdAt.slice(0, 10)}`,
+      tokenHash: sha256(token),
+      prefix: token.slice(0, 12),
+      createdByUserId: input.createdByUserId,
+      createdAt
+    };
+    data.orgApiKeys.unshift(record);
+    return record;
+  });
+  return { apiKey, token };
+}
+
+export async function revokeOrgApiKey(input: { orgId: string; apiKeyId: string }) {
+  return mutateRuntimeData<OrgApiKey | null>((data) => {
+    const apiKey = data.orgApiKeys.find((item) => item.orgId === input.orgId && item.id === input.apiKeyId);
+    if (!apiKey) return null;
+    apiKey.revokedAt = apiKey.revokedAt ?? now();
+    return apiKey;
+  });
+}
+
+export async function consumeOrgApiKey(token: string) {
+  const tokenHash = sha256(token);
+  return mutateRuntimeData<OrgApiKey | null>((data) => {
+    const apiKey = data.orgApiKeys.find((item) => item.tokenHash === tokenHash && isOrgApiKeyActive(item));
+    if (!apiKey) return null;
+    apiKey.lastUsedAt = now();
+    return apiKey;
+  });
 }

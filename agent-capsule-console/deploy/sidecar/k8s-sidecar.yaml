@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: traceryx-sidecar
+  labels:
+    app.kubernetes.io/name: traceryx-sidecar
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: traceryx-sidecar
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: traceryx-sidecar
+    spec:
+      containers:
+        - name: traceryx-sidecar
+          image: traceryx-sidecar:replace-me
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3000
+              name: http
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: PORT
+              value: "3000"
+            - name: HOSTNAME
+              value: "0.0.0.0"
+            - name: TRACERYX_RUNTIME_DATA_NAMESPACE
+              value: sidecar
+            - name: TRACERYX_ALLOW_LOCAL_AGENT
+              value: "0"
+            - name: TRACERYX_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: traceryx-sidecar-secrets
+                  key: jwt-secret
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: traceryx-sidecar-secrets
+                  key: openai-api-key
+                  optional: true
+            - name: OPENAI_MODEL
+              value: gpt-5.5
+          volumeMounts:
+            - name: runtime-data
+              mountPath: /app/.traceryx-runtime
+      volumes:
+        - name: runtime-data
+          persistentVolumeClaim:
+            claimName: traceryx-runtime-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: traceryx-sidecar
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: traceryx-sidecar
+  ports:
+    - port: 3000
+      targetPort: http
+      name: http

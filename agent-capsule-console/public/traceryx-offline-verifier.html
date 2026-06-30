@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TracerYX Offline Verifier</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      body {
+        margin: 0;
+        background: #101318;
+        color: #eef2f7;
+      }
+      main {
+        display: grid;
+        gap: 16px;
+        margin: 0 auto;
+        max-width: 1040px;
+        padding: 32px 18px;
+      }
+      h1 {
+        font-size: 28px;
+        line-height: 1.1;
+        margin: 0;
+      }
+      p {
+        color: #aab4c2;
+        line-height: 1.5;
+        margin: 0;
+      }
+      label {
+        display: grid;
+        gap: 8px;
+        font-size: 14px;
+        font-weight: 700;
+      }
+      textarea {
+        min-height: 180px;
+        resize: vertical;
+      }
+      textarea,
+      input {
+        border: 1px solid #374151;
+        border-radius: 8px;
+        background: #151a21;
+        color: #eef2f7;
+        font: 13px ui-monospace, SFMono-Regular, Menlo, monospace;
+        padding: 12px;
+      }
+      button {
+        align-items: center;
+        background: #2dd4bf;
+        border: 0;
+        border-radius: 8px;
+        color: #06120f;
+        cursor: pointer;
+        display: inline-flex;
+        font-weight: 800;
+        justify-content: center;
+        min-height: 44px;
+        padding: 0 16px;
+      }
+      pre {
+        background: #151a21;
+        border: 1px solid #374151;
+        border-radius: 8px;
+        overflow: auto;
+        padding: 16px;
+        white-space: pre-wrap;
+      }
+      .grid {
+        display: grid;
+        gap: 14px;
+        grid-template-columns: 1fr 1fr;
+      }
+      @media (max-width: 760px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>TracerYX Offline Verifier</h1>
+        <p>Paste a downloaded TracerYX evidence packet and the Ed25519 public key from the trust page. Verification runs locally in this browser tab.</p>
+      </header>
+      <section class="grid">
+        <label>
+          Evidence packet JSON
+          <textarea id="packet" spellcheck="false"></textarea>
+        </label>
+        <label>
+          Ed25519 public key PEM
+          <textarea id="publicKey" spellcheck="false"></textarea>
+        </label>
+      </section>
+      <label>
+        Previous packet JSON, optional for hash-chain validation
+        <textarea id="previous" spellcheck="false"></textarea>
+      </label>
+      <button id="verify" type="button">Verify packet</button>
+      <pre id="result">Waiting for packet input.</pre>
+    </main>
+    <script>
+      function canonicalJson(value) {
+        if (value === null || typeof value !== "object") return JSON.stringify(value);
+        if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
+        return "{" + Object.entries(value)
+          .filter((entry) => entry[1] !== undefined)
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map((entry) => JSON.stringify(entry[0]) + ":" + canonicalJson(entry[1]))
+          .join(",") + "}";
+      }
+
+      function pemToArrayBuffer(pem) {
+        const b64 = pem.replace(/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\s/g, "");
+        const raw = atob(b64);
+        const bytes = new Uint8Array(raw.length);
+        for (let index = 0; index < raw.length; index += 1) bytes[index] = raw.charCodeAt(index);
+        return bytes.buffer;
+      }
+
+      function base64ToArrayBuffer(value) {
+        const raw = atob(value);
+        const bytes = new Uint8Array(raw.length);
+        for (let index = 0; index < raw.length; index += 1) bytes[index] = raw.charCodeAt(index);
+        return bytes.buffer;
+      }
+
+      async function sha256Hex(value) {
+        const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+        return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      }
+
+      async function verifyPacket() {
+        const result = document.getElementById("result");
+        try {
+          const packet = JSON.parse(document.getElementById("packet").value);
+          const previousText = document.getElementById("previous").value.trim();
+          const previous = previousText ? JSON.parse(previousText) : null;
+          const publicKeyPem = document.getElementById("publicKey").value;
+          const body = packet.packet || packet;
+          const canonical = canonicalJson(body);
+          const computedCanonicalHash = await sha256Hex(canonical);
+          const key = await crypto.subtle.importKey("spki", pemToArrayBuffer(publicKeyPem), { name: "Ed25519" }, false, ["verify"]);
+          const signatureValid = await crypto.subtle.verify({ name: "Ed25519" }, key, base64ToArrayBuffer(packet.signature), new TextEncoder().encode(canonical));
+          const expectedPreviousHash = packet.prevPacketHash || (body.chain && body.chain.prevPacketHash) || null;
+          const previousHash = previous && previous.canonicalHash ? previous.canonicalHash : null;
+          const chainEnvelopeValid = ((body.chain && body.chain.prevPacketHash) || null) === (packet.prevPacketHash || null);
+          const chainLinkValid = expectedPreviousHash === null || previousHash === expectedPreviousHash;
+          const output = {
+            packetId: packet.id,
+            runId: packet.runId,
+            canonicalHash: packet.canonicalHash,
+            computedCanonicalHash,
+            canonicalValid: computedCanonicalHash === packet.canonicalHash,
+            signatureValid,
+            chainEnvelopeValid,
+            chainLinkValid,
+            traceCompatible: body.traceClaim && body.traceClaim.schema === "trace.trust_record.v0" && Boolean(body.traceClaim.eat_profile),
+            verified: computedCanonicalHash === packet.canonicalHash && signatureValid && chainEnvelopeValid && chainLinkValid
+          };
+          result.textContent = JSON.stringify(output, null, 2);
+        } catch (error) {
+          result.textContent = error instanceof Error ? error.message : String(error);
+        }
+      }
+
+      document.getElementById("verify").addEventListener("click", verifyPacket);
+    </script>
+  </body>
+</html>

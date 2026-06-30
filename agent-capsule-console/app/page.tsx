@@ -1,5 +1,5 @@
-import { ConsoleWorkspace } from "@/components/console-workspace";
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <ConsoleWorkspace />;
+  redirect("/runtime/signup");
 }

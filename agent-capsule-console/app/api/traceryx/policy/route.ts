@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { requireRuntimeSession } from "@/lib/traceryx/auth";
-import { getRuntimeOrganization, updateRuntimePolicy } from "@/lib/traceryx/store";
+import { getRuntimeOrganization, listPolicyAudit, updateRuntimePolicy } from "@/lib/traceryx/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +18,19 @@ const policySchema = z.object({
   promptInjectionScreens: z.array(z.string().min(1)).min(1)
 });
 
+export async function GET() {
+  try {
+    const session = await requireRuntimeSession();
+    const [organization, policyAudit] = await Promise.all([
+      getRuntimeOrganization(session.orgId),
+      listPolicyAudit(session.orgId)
+    ]);
+    return NextResponse.json({ policy: organization.policy, policyAudit });
+  } catch {
+    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  }
+}
+
 export async function PATCH(request: Request) {
   try {
     const session = await requireRuntimeSession();
@@ -29,8 +42,9 @@ export async function PATCH(request: Request) {
       secretEgress: "block" as const,
       version: organization.policy.version + 1
     };
-    await updateRuntimePolicy(session.orgId, policy);
-    return NextResponse.json({ policy });
+    await updateRuntimePolicy(session.orgId, policy, session);
+    const policyAudit = await listPolicyAudit(session.orgId);
+    return NextResponse.json({ policy, policyAudit });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Policy update failed." },

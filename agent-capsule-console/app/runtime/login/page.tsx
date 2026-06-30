@@ -7,5 +7,5 @@ export const dynamic = "force-dynamic";
 
 export default async function LoginPage() {
   if (await getRuntimeSession()) redirect("/runtime/dashboard");
-  return <main className="grid min-h-screen place-items-center bg-gradient-to-br from-emerald-50 via-white to-amber-50 p-5"><RuntimeAuthForm mode="login" /></main>;
+  return <main className="bg-aurora grid min-h-screen place-items-center p-5"><RuntimeAuthForm mode="login" /></main>;
 }

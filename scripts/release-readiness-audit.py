@@ -450,19 +450,17 @@ REQUIRED_TEXT = {
         "not founder/customer evidence",
     ],
     "agent-capsule-console/README.md": [
-        "This is a developer console README.",
-        "do not send this file as the primary handoff",
-        "Click **Complete evidence package**",
-        "create the customer return zip",
-        "GET /session",
-        "private local review session",
-        "capped at 8 hours",
-        "verified session binding",
-        "allow reviewed classes",
-        "GET /evidence-packages/:package_id/trust-record",
-        "The trust-record endpoint refuses bundled source-checkout evidence",
-        "gateway claim JWT",
-        "Developer-only source-checkout validation endpoints",
+        "the deliverable is the offline-verifiable evidence packet",
+        "TRACE-compatible trust-record projection",
+        "Static offline verifier and Node CLI verifier",
+        "Public verification page and public-key endpoint",
+        "Sidecar Docker, Compose, and Kubernetes templates",
+        "TRACERYX_ALLOW_LOCAL_AGENT=1",
+        "OPENAI_API_KEY",
+        "npm run verify:packet",
+        "public/traceryx-offline-verifier.html",
+        "OTLP ingest is observe-only unless",
+        "Regulated pilots should use this in-VPC path",
     ],
     "SECURITY.md": [
         "The local review service requires bearer JWT authentication by default",
@@ -1153,7 +1151,7 @@ REQUIRED_TEXT = {
         "Real Agent Integration Playbook",
         "Integration Contract",
         "Where To Wrap",
-        "OpenAI, Anthropic, local model, or hosted model SDK call",
+        "OpenAI, local model, or hosted model SDK call",
         "Tool function, plugin, MCP server call, or business action",
         "Retrieval or RAG lookup",
         "HTTP client egress",
@@ -2070,9 +2068,6 @@ def audit_scripts(errors: list[str]) -> None:
         if test_name not in local_trace_tests:
             errors.append("scripts/test_validate_local_review_trace.py is missing %s" % test_name)
 
-    console_client = read("agent-capsule-console/lib/api-client.ts")
-    if "X-Agent-Capsule-Session" in console_client:
-        errors.append("console client must not send X-Agent-Capsule-Session in the normal browser path")
     console_layout = read("agent-capsule-console/app/layout.tsx")
     for snippet in ["next/font/google", "Hanken_Grotesk", "Geist_Mono", "--font-hanken", "--font-geist-mono"]:
         if snippet not in console_layout:
@@ -2100,149 +2095,62 @@ def audit_scripts(errors: list[str]) -> None:
     for snippet in ["font-medium", "focus-visible:ring-3", "active:not-aria-[haspopup]:translate-y-px", "bg-destructive/10"]:
         if snippet not in button:
             errors.append("console button primitive must match base-nova contract: %s" % snippet)
-    console_workspace = read("agent-capsule-console/components/console-workspace.tsx")
-    for placeholder in ["<your-agent-command>", "<real-agent-command>", "your-agent-command", "path/to/your_agent.py"]:
-        if placeholder in console_workspace:
-            errors.append("production console must not render placeholder command text: %s" % placeholder)
-    if 'preflight-local-review.sh" -- ${command}' in console_workspace:
-        errors.append("production console command builder must route clients through customer-pilot-doctor.sh, not preflight-local-review.sh")
+    runtime_dashboard = read("agent-capsule-console/components/traceryx/runtime-dashboard.tsx")
     for snippet in [
-        "realAgentCommandIssue",
-        "non-customer marker",
-        "start-source-checkout-example.sh",
-        "Use the real production agent command",
+        "Evidence packet deliverable",
+        "Download packet",
+        "Download TRACE claim",
+        "Public verify",
+        "Offline verifier",
+        "TRACE-compatible trust record projection",
     ]:
-        if snippet not in console_workspace:
-            errors.append("production console command builder must block obvious demo/source-checkout commands: %s" % snippet)
-    for legacy_query in ['params.get("token")', 'params.get("session")']:
-        if legacy_query in console_workspace:
-            errors.append("production console must not accept legacy raw-token query auth: %s" % legacy_query)
-    if "isJwtLike(queryJwt)" not in console_workspace:
-        errors.append("production console must only store JWT-shaped evaluator tokens")
-    for handoff_copy_label in [
-        "Copy evidence package path",
-        "Copy policy patch path",
-        "Copy customer report path",
-        "Copy enterprise trust record path",
-        "Copy TRACE claim path",
-        "Copy gateway claim path",
-    ]:
-        if handoff_copy_label in console_workspace:
-            errors.append("production console must not expose non-return artifacts as primary copy actions: %s" % handoff_copy_label)
+        if snippet not in runtime_dashboard:
+            errors.append("runtime dashboard must keep the evidence packet as the primary deliverable: %s" % snippet)
+    login_route = read("agent-capsule-console/app/api/traceryx/auth/login/route.ts")
+    auth_form = read("agent-capsule-console/components/traceryx/auth-form.tsx")
+    for disallowed in ["demo@example.com", "Demo login", "demoPassword", "getDemoRuntimeUser"]:
+        if disallowed in login_route or disallowed in auth_form:
+            errors.append("runtime auth must not expose demo-login affordance: %s" % disallowed)
+    trace_claim = read("agent-capsule-console/lib/traceryx/trace-claim.ts")
     for snippet in [
-        "Review evidence requirements",
-        "Customer review is tied to this real local run.",
-        "Private session accepted for",
-        "verified customer-safe artifacts or the generated return zip",
-        "Open private review link",
-        "Open review",
-        "data-review-command-input=\"agent-checkout\"",
-        "Review command builder",
-        "Company agent checkout",
-        "Real agent command",
-        "Prepare review link",
-        "Start local review",
-        "Copy launch commands",
-        'start-local-review.sh" -- ${command}',
-        "Enter the company agent checkout above.",
-        "Enter the real agent command above.",
-        "Connection diagnostics",
-        "Build evidence not attached",
-        "Required for enterprise release",
-        "Evidence identity",
-        "Review link",
-        "Customer handoff",
-        "Customer return ready",
-        "Send only the generated return zip and its .sha256 sidecar",
-        "Send these two files",
-        "Give the reviewer exactly the generated customer return zip and its .sha256 sidecar",
-        "Customer return files to send",
-        "SHA-256 sidecar",
-        "Recorded SHA-256",
-        "Copy customer return zip path",
-        "Customer return zip manifest",
-        "Package type",
-        "Included artifacts",
-        "Excluded from handoff",
-        "Artifact hashes",
-        "Only the customer return zip is a customer handoff artifact.",
-        "Local verification artifacts",
-        "Local paths only; do not send these files directly.",
-        "Only the customer return zip and its `.sha256` sidecar are sendable; do not send these local verification artifacts directly.",
-        "Build evidence package",
-        "Build evidence without private data",
-        "Evidence package ready; create the customer return zip before handoff.",
-        "Evidence package ready; return zip not created",
-        "Customer return zip required",
-        "Customer return zip created",
-        "Customer return zip pending",
-        "Customer handoff zip, hash, and .sha256 sidecar are ready to send.",
-        "This run cannot create client evidence.",
-        "externalReviewIneligible",
-        "isCustomerRealAgentRun",
-        "customerProofAllowed = Boolean(snapshot.session.customer_proof_allowed && customerRunEligible)",
-        "Recommended policy response",
-        "Use recommendation",
-        "policy-action-recommended",
-        "Advanced enterprise release evidence",
-        "Create the customer return zip before inspecting buyer/release-only evidence.",
-        "Enterprise release checklist",
-        "Customer handoff ready",
-        "Customer-safe return zip and .sha256 sidecar are ready to send for this local customer review.",
-        "Use Advanced enterprise release evidence for buyer-release manifest, CI, and certification gaps.",
-        "Attach signed manifest",
-        "Commit policy and run CI",
-        "Build buyer packet",
-        "Verify buyer packet",
-        "Advanced enterprise commands",
-        "command previews are not readiness",
-        "No external certification claims",
-        "AGENT_CAPSULE_MANIFEST",
-        "AGENT_CAPSULE_EXTERNAL_ASSURANCE",
-        "AGENT_CAPSULE_CONTAINER_DIGEST",
-        "AGENT_CAPSULE_MODEL_PROVIDER",
-        "verify-enterprise-buyer-packet.py",
-        "Artifact maintenance",
-        "Advanced return diagnostics",
-        "Local artifact paths and hashes",
-        "Return artifact block",
-        "Customer return zip",
-        "Manual fallback return packaging",
-        'python3 "$AGENT_CAPSULE_CHECKOUT/scripts/package-customer-review-return.py"',
-        '--feedback-form "$PACKET_DIR/feedback-form.md"',
-        'export ARTIFACT_ROOT="$COMPANY_AGENT_CHECKOUT"',
-        '--artifact-root "$ARTIFACT_ROOT"',
-        "scored feedback return packet",
-        "Copy return package command",
+        "eat_profile",
+        "subject",
+        "model",
+        "runtime",
+        "policy",
+        "data_class",
+        "tool_transcript",
+        "build_provenance",
+        "appraisal",
+        "transparency",
+        "cnf",
     ]:
-        if snippet not in console_workspace:
-            errors.append("evidence completion UI must show customer return package next step: %s" % snippet)
-    launch_panel = console_workspace
-    if "function ProductionReviewCommandPanel" in console_workspace and "function FounderHandoffCommandPanel" in console_workspace:
-        launch_panel = console_workspace.split("function ProductionReviewCommandPanel", 1)[1].split("function FounderHandoffCommandPanel", 1)[0]
+        if snippet not in trace_claim:
+            errors.append("TRACE-compatible claim mapping missing field: %s" % snippet)
+    verifier_cli = read("agent-capsule-console/bin/traceryx-verify.mjs")
+    offline_verifier = read("agent-capsule-console/public/traceryx-offline-verifier.html")
     for snippet in [
-        "Advanced send and preflight commands",
-        "Run customer pilot doctor",
-        "Copy doctor command",
-        "Create founder/customer packet",
-        "Copy customer handoff command",
-        "Create 25-30 reviewer batch",
-        "Copy batch command",
-        "send-customer-pilot-review.sh",
-        "send-customer-pilot-batch.sh",
-        "includeInCopyAll: false",
+        "canonicalJson",
+        "computedCanonicalHash",
+        "signatureValid",
+        "chainEnvelopeValid",
+        "chainLinkValid",
+        "traceCompatible",
     ]:
-        if snippet in launch_panel:
-            errors.append("production console must keep operator send/batch commands out of the client launch panel: %s" % snippet)
-    console_tests = read("agent-capsule-console/tests/console.spec.ts")
-    for snippet in [
-        'page.getByText("Send to founder/customer", { exact: true })).not.toBeVisible()',
-        'page.getByLabel("Founder packet commands")).not.toBeVisible()',
-        'page.locator("body")).not.toContainText("founder-001")',
-        'page.locator("body")).not.toContainText(".agent-capsule/founder-feedback")',
-    ]:
-        if snippet not in console_tests:
-            errors.append("production console tests must prove operator packet controls are hidden before signed review access: %s" % snippet)
+        if snippet not in verifier_cli or snippet not in offline_verifier:
+            errors.append("offline verifier must check packet integrity invariant: %s" % snippet)
+    packet_spec = read("docs/TRACERYX_PACKET_SPEC.md")
+    threat_model = read("docs/TRACERYX_THREAT_MODEL.md")
+    sidecar_docs = read("docs/SIDECAR_DEPLOYMENT.md")
+    for snippet in ["TRACE-compatible", "canonical", "Ed25519", "hash-chain", "Raw prompts"]:
+        if snippet not in packet_spec:
+            errors.append("packet spec missing reviewer-facing detail: %s" % snippet)
+    for snippet in ["tamper-evident, not tamper-proof", "does not prove", "TEE", "software attestation"]:
+        if snippet not in threat_model:
+            errors.append("threat model must avoid overclaiming: %s" % snippet)
+    for snippet in ["In-VPC", "OTLP", "Inline Boundary Enforcement", "p99 latency"]:
+        if snippet not in sidecar_docs:
+            errors.append("sidecar deployment doc missing required product-shape detail: %s" % snippet)
 
     server = read("local-api/src/agent_capsule_local_api/server.py")
     for snippet in [

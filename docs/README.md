@@ -12,6 +12,19 @@ Use this hub when evaluating Agent Capsule from source. It maps the real-agent r
 | Security or procurement reviewer | Verify received evidence and inspect non-claims | [customer-verification-bundle.md](customer-verification-bundle.md), [enterprise-trust-record.md](enterprise-trust-record.md) |
 | Open-source contributor | Understand contribution, security, support, and release expectations | [../CONTRIBUTING.md](../CONTRIBUTING.md), [../SECURITY.md](../SECURITY.md), [../SUPPORT.md](../SUPPORT.md) |
 
+## TracerYX Product Path
+
+The current product path is documented in:
+
+- [REPO_STRUCTURE.md](REPO_STRUCTURE.md)
+- [TRACERYX_PACKET_SPEC.md](TRACERYX_PACKET_SPEC.md)
+- [TRACERYX_THREAT_MODEL.md](TRACERYX_THREAT_MODEL.md)
+- [SIDECAR_DEPLOYMENT.md](SIDECAR_DEPLOYMENT.md)
+- [PILOT_ONBOARDING.md](PILOT_ONBOARDING.md)
+- [SECURITY_REVIEW_PACKET.md](SECURITY_REVIEW_PACKET.md)
+- [PILOT_BAA_TEMPLATE.md](PILOT_BAA_TEMPLATE.md)
+- [PILOT_ACCEPTANCE_PLAYBOOK.md](PILOT_ACCEPTANCE_PLAYBOOK.md)
+
 ## Real-Agent Review Path
 
 Customer evidence must come from a real instrumented agent command. The normal path is:
