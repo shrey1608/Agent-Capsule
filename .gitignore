@@ -32,7 +32,7 @@ target/
 *.class
 
 # Go
-bin/
+sdk-go/bin/
 *.test
 
 # Rust
