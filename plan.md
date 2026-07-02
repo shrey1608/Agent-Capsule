@@ -1,168 +1,114 @@
-# TracerYX — Strategy & Build Plan (panel-corrected)
+# TracerYX — Next Steps (dev handoff)
 
-**What changed and why:** This plan was rewritten after a 20-person review panel (10 VCs + 10 founders/operators) and a competitive scan (Lakera, Vanta, Arize/Langfuse, Cisco AI Defense, and especially **AgentTrust/TRACE** — an open, TEE-attested evidence standard inside the Linux Foundation/CoSAI). The panels converged hard and corrected two earlier mistakes:
-
-1. **The evidence packet is the wedge — the dashboard is a commodity.** (Both panels, near-unanimous. You will lose the trace-viewer UX race to Langfuse/Arize/Braintrust; the externally-verifiable, hash-chained, compliance-mapped artifact is the only thing nobody else ships.)
-2. **Hosted-multi-tenant-first is backwards for the buyers who pay.** Regulated healthcare/fintech startups — the highest willingness-to-pay ($3–5k/mo) — **cannot** egress data to your tenant and **can't sign a BAA on multi-tenant SaaS that sees PHI.** The in-VPC sidecar you had on the roadmap **is the product.**
-
-**The strategy in one line:** Be the **open-verifiable, TRACE-aligned evidence + compliance-translation layer on an in-VPC enforcing sidecar**, sold to deal-stuck regulated startups — *not* a hosted trace dashboard competing on UX. The hosted app becomes a thin viewer and a learning surface, never the first sale.
+**Audience:** the dev completing pilot-push readiness. This file is self-contained — you don't need the prior conversation.
+**State as of 2026-07-02:** branch `codex/traceryx-runtime-cleanup`, clean tree, HEAD `7ebb658`. All gates verified green: `tsc --noEmit` ✅ · `npm run build` ✅ · `npm run test:ui` 8/8 ✅ · `python3 scripts/oss-security-posture-audit.py` ✅ · `python3 scripts/release-readiness-audit.py` ✅.
 
 ---
 
-## 0. Current status (re-verified 2026-06-30, after provider migration and cleanup)
+## Already done — do NOT redo
 
-**Gates green:** `tsc --noEmit` ✅, `next build` ✅, `npm run test:ui` ✅ **8/8 Playwright tests pass** — including a dedicated **tenant-isolation + OTLP API-key** test ("private tenant data stays scoped") and an "honest TEE roadmap" trust-page test.
+- TracerYX runtime in `agent-capsule-console/`: boundary enforcement (allow/redact/hash/block), tool registry, OTLP emit + ingest, Ed25519-signed hash-chained evidence packets (`traceryx.evidence.v2`), TRACE-compatible trust-record projection (`lib/traceryx/trace-claim.ts`), org API keys, rate limiting, health endpoint, tenant-isolation Playwright test.
+- Offline verification: CLI `agent-capsule-console/bin/traceryx-verify.mjs` + static page `public/traceryx-offline-verifier.html` (both now tracked — a `.gitignore` bug that excluded `bin/` was fixed in `831c747`).
+- Sidecar packaging: `Dockerfile`, `.dockerignore`, `.env.example`, `deploy/sidecar/{k8s-sidecar.yaml,docker-compose.yml,README.md}`.
+- Docs: `docs/TRACERYX_PACKET_SPEC.md`, `docs/TRACERYX_THREAT_MODEL.md`, `docs/SIDECAR_DEPLOYMENT.md`, `docs/PILOT_ONBOARDING.md`, `docs/SECURITY_REVIEW_PACKET.md`, `docs/PILOT_ACCEPTANCE_PLAYBOOK.md`, `docs/PILOT_BAA_TEMPLATE.md`, `docs/REPO_STRUCTURE.md`, `docs/LATENCY_REPORT.json` (measured, local-deterministic).
+- Root `README.md` front door rewritten for clients (`7ebb658`). **The legacy Agent Capsule body below the divider must stay intact** — `scripts/release-readiness-audit.py` and `scripts/oss-security-posture-audit.py` enforce exact strings in it.
 
-**Built & verified since the last plan revision (the dev did a lot):**
-- **Packet is the hero, TRACE-aligned** — `evidence` packet is now `v2`; spec doc states "the dashboard is only a viewer." `lib/traceryx/trace-claim.ts` projects a TRACE-compatible trust record (`trace.trust_record.v0`, `agentrust.io` EAT profile) **inside the signed body**. ✅
-- **Open-source offline verifier** — `bin/traceryx-verify.mjs` (CLI: canonical-JSON + Ed25519 + hash-chain) and `public/traceryx-offline-verifier.html` (real browser WebCrypto, no server dependency). ✅
-- **Published spec + honest threat model** — `docs/TRACERYX_PACKET_SPEC.md`, `docs/TRACERYX_THREAT_MODEL.md` ("tamper-evident, **not** tamper-proof", no TEE overclaim). ✅
-- **In-VPC sidecar package** — `Dockerfile`, `.dockerignore`, `.env.example`, `deploy/sidecar/{k8s-sidecar.yaml,docker-compose.yml,README}`, `docs/SIDECAR_DEPLOYMENT.md`. ✅
-- **BYO-agent ingest + ops hardening** — org-scoped, revocable **API keys** (`api-keys/route.ts`), **rate limiting** (`rate-limit.ts`), **health** endpoint, OTLP ingest route. ✅
-- **Compliance + collateral** — `controls.ts` mapping into the packet; `docs/{SECURITY_REVIEW_PACKET,PILOT_ONBOARDING}.md`. ✅
-- **OpenAI provider path** — native tool loop now uses `OPENAI_API_KEY`, optional `OPENAI_MODEL`, default `gpt-5.5`; legacy provider code and references removed. ✅
-- **Local p99 latency measured** — `docs/LATENCY_REPORT.{json,md}` records local deterministic sidecar p99: policy/tool/egress boundary p99 `1 ms`, full request p99 `152.171 ms`. ✅
-- **BAA/pilot collateral** — `docs/PILOT_BAA_TEMPLATE.md`, `docs/PILOT_ACCEPTANCE_PLAYBOOK.md`, and `docs/REPO_STRUCTURE.md` added. ✅
+## Guardrails (read before touching anything)
 
-**The real gaps that remain:**
-- ❌ **No real OpenAI-backed run has ever been captured.** Every saved run across all `.traceryx-runtime/*` namespaces is the **local-deterministic fallback** — there is *zero* `source:"openai-chatgpt"` data. The code path is wired to `OPENAI_API_KEY`, but the founding non-negotiable ("every number from a real agent run") is **unproven on the record.**
-- ⚠️ **Customer-environment p99 still needs to be rerun per pilot.** Local deterministic sidecar p99 is measured; live OpenAI/customer VPC p99 must be measured when a key and representative workload are available.
-- ⚠️ **External acceptance is human-led.** Audit-firm acceptance and paid pilot acceptance require named external reviewers; templates and playbooks are ready, but the acceptance itself cannot be fabricated.
-
-**State hygiene:** everything is **uncommitted** on `codex/traceryx-runtime-cleanup` — 37 modified, 14 deleted, 26 untracked (including `plan.md`). Zero commits since the work began. This is the single biggest *operational* risk: a disk failure loses all of it, and nothing has been reviewed.
-
-**Implication:** the engine and the repackaging are **done and tested**. What's left is **(1) prove it works with a real OpenAI run once `OPENAI_API_KEY` is provided, (2) protect the work by committing it, (3) obtain human external acceptance from a reviewer/audit firm and a paid pilot.**
+1. **Never fake evidence.** No synthetic "real runs," no fabricated attestation, no invented latency numbers. If a proof artifact doesn't exist yet, the docs must say so.
+2. **Don't edit the legacy README body or `LIMITATIONS.md` wording** without running both audit scripts — they gate exact phrases.
+3. **Don't commit secrets.** `.env` is ignored; keep it that way. Signing keys live in the runtime data dir, which is ignored.
+4. **Run the full gate before every push** (see "Gate commands" at the bottom).
 
 ---
 
-## 1. The panel verdict (what 20 reviewers actually said)
+## P0 — before any push to GitHub
 
-**Fundable / buyable?** VCs: ~4 of 10 "first check" — all on one condition: **one paid pilot where the packet unblocked a named enterprise deal.** Founders: real WTP exists but **narrow** — only startups with a *named enterprise deal actively stuck in security review* (healthcare/fintech highest), $1.5–5k/mo for a 90-day deal-unblock.
+### T1. Decide repo visibility & separate internal docs  **[BLOCKED ON FOUNDER DECISION]**
+**Why:** These tracked files will be pushed to `github.com/tanayp123/Agent-Capsule` and contain internal strategy (competitive analysis vs. AgentTrust, pricing, reviewer-panel verdicts): `FOUNDER_EVALUATION.md`, `design.md`, `script.md`, `agent-capture-master.md`, `OPERATOR_SEND_GUIDE.md` (and the previous strategy version of `plan.md`, still in git history at `469df02`). If the repo is public, competitors get the playbook.
+**Founder decides one of:**
+- **(a) Repo stays private for pilots** → no file moves needed; done. (Simplest; recommended for now.)
+- **(b) Repo goes public** → git history must not contain the strategy docs. `git rm --cached` is NOT enough — history retains them. Create a fresh public repo (or squash-init a new root commit) containing only the client-facing tree, and move internal docs to a private location first.
+**If (b), also:** move `FOUNDER_EVALUATION.md`, `OPERATOR_SEND_GUIDE.md`, `design.md`, `script.md`, `agent-capture-master.md` out, and update the scripts that reference them (`scripts/preflight-founder-evaluation.sh`, `scripts/release-readiness-audit.py`, `scripts/oss-security-posture-audit.py`, `scripts/start-local-evaluation.sh`, and their pytest files) in the same change so CI stays green.
+**Acceptance:** founder has chosen (a) or (b); if (b), a public repo exists whose full history contains zero internal strategy docs, and all audit gates pass.
 
-**The five points both panels converged on:**
-1. **Packet = wedge, dashboard = commodity.** Make the packet the hero; the dashboard a thin viewer.
-2. **A self-signed packet from an unknown vendor is "homework, not proof."** It only counts if the *verifier* (the prospect's CISO, the QSA, the auditor) trusts it. → open-source the verifier, publish the spec, get an audit firm / CISO to accept the format, write an honest *"tamper-evident, not tamper-proof"* threat model.
-3. **Don't compete a proprietary format against the open TRACE standard — lead a layer of it.** Adopt/extend TRACE; be the **commercial reference implementation + compliance-translation layer** on top. ("Betting product velocity vs. open standard + hardware attestation is betting against gravity.")
-4. **The moat is compliance-translation + enforcement, not the signed-"trust" framing.** The durable asset is the line-by-line framework mapping *kept current as regs drift* (a content/legal treadmill competitors won't run) plus load-bearing egress enforcement.
-5. **Stage-C-as-written fails its own buyers.** Invert it: sidecar + open-verifiable packet first; hosted = viewer.
+### T2. Capture the first real provider-backed run + ship the sample-packet demo  **[NEEDS `OPENAI_API_KEY` FROM FOUNDER]**
+**Why:** Every run ever recorded is the `local-deterministic-loop` fallback. The founding rule ("every number on screen comes from a real agent run") is unproven, and the 60-second reviewer demo needs a real packet.
+**How:**
+```bash
+cd agent-capsule-console
+cp .env.example .env   # set TRACERYX_JWT_SECRET (openssl rand -base64 48) and OPENAI_API_KEY; leave TRACERYX_ALLOW_LOCAL_AGENT=0
+npm run dev -- --port 3021
+# In the UI: signup → run the "prompt-injection" scenario (shows a real block) → download the evidence packet
+# Also fetch the public key: curl -s http://127.0.0.1:3021/api/traceryx/trust/public-key
+```
+Verify the run is real: the packet's `run.source` must be `"openai-chatgpt"` (not `local-deterministic-loop`), with nonzero `gen_ai.usage.*` token counts in the model spans.
+Then create the repo demo:
+1. Add `examples/verify-demo/` containing the downloaded `sample-packet.json` + `public-key.pem` (**confirm the packet contains no raw payloads** — the spec says it never does; spot-check).
+   - Note: root `.gitignore` ignores `*.pem` — add an exception `!examples/verify-demo/public-key.pem` (a public key is not a secret).
+2. Add a short `examples/verify-demo/README.md` with the one-liner:
+   ```bash
+   cd agent-capsule-console && npm ci
+   npm run verify:packet -- ../examples/verify-demo/sample-packet.json --public-key ../examples/verify-demo/public-key.pem --json
+   ```
+3. Link the demo from the root README front section ("Verify a real packet in 60 seconds").
+**Acceptance:** a fresh clone can run the verify one-liner and see `"verified": true`; the committed packet's `run.source` is `openai-chatgpt`.
 
-**Notable contradictions to fix in the product/messaging:**
-- **"No agent code changes" vs. "OTel ingest" contradict.** If they're not instrumented, the enforcement boundary doesn't exist; if they are, that's code changes. Pick an honest story per integration path.
-- **Latency:** a synchronous block in the tool path that adds ~300ms is a clinical/financial no. Enforcement must publish a measured p99.
-- **GTM three-body problem:** selling a compliance product self-serve to founders who expense $1.5k is wrong; compliance is bought by a budget owner. Your buyer's security team is your *customer's customer* → structural logo churn unless addressed (see §3 GTM decision).
+### T3. Reconcile the provider story across docs  **[NEEDS FOUNDER CONFIRMATION]**
+**Why:** The committed code runs OpenAI `gpt-5.5` (`lib/traceryx/openai-loop.ts`), but older project docs and the original product goal specify Claude `claude-opus-4-8` via `@anthropic-ai/sdk` as a non-negotiable. A security-minded design partner will notice the contradiction.
+**Founder confirms:** OpenAI is the deliberate provider going forward (it was committed in `469df02`), OR revert to Claude.
+**Then:** sweep `PRD.md`, `agent.md`, root/console READMEs, pilot docs, and the pitch/landing copy so they all name the same provider; if multi-provider is the story, say "provider-pluggable tool loop (OpenAI today)" everywhere.
+**Acceptance:** `grep -ri "claude-opus\|anthropic" --include=*.md .` returns only honest references (e.g., roadmap/history), and no doc claims a provider the code doesn't use.
 
----
-
-## 2. Competitive position (why this is whitespace, and where it's fragile)
-
-| Segment | Players | They don't do | Your risk |
-|---|---|---|---|
-| Runtime guardrails | Lakera (~$300M), Prompt Security, CalypsoAI, Protect AI | Portable signed *evidence* | They add an "export signed run" button |
-| Observability/eval | Arize, Braintrust, Galileo, Langfuse, LangSmith | Security/compliance evidence framing | LangSmith ships "Sign this run" in a sprint |
-| GRC | Vanta, Drata | Run-level runtime behavior | Vanta ships an "AI agent evidence" tile as a free feature |
-| MCP-layer runtime | Cisco AI Defense, **AgentTrust/TRACE** | (AgentTrust is closest) productized compliance UX | TRACE becomes the open standard you're outside of |
-
-**Whitespace you own (today):** *portable, third-party-verifiable, compliance-mapped signed evidence as the deliverable* + native OTel interop + maintained framework mapping. **It is whitespace between well-funded neighbors** — so the defensibility plan (§4) is not optional.
-
----
-
-## 3. Strategy
-
-### 3.1 Product shape (decided)
-- **Hero #1 — the in-VPC enforcing sidecar.** Deploys next to the customer's agent, enforces allow/redact/hash/block at the tool/egress boundary *inside their network*, emits one signed evidence packet. Data never leaves their VPC → clears the security review that's blocking their deal, and makes a BAA possible.
-- **Hero #2 — the open-verifiable evidence packet.** TRACE-aligned, Ed25519-signed, hash-chained, compliance-mapped, **verifiable offline** with an open-source verifier + published spec (no dependency on your servers).
-- **Demoted — the hosted dashboard.** A thin viewer + a learning/onboarding surface for non-regulated pilots. **Not** the product, **not** the first sale, **not** where you compete on UX.
-
-### 3.2 Trust model (decided — this is the make-or-break)
-- **Adopt/extend TRACE**, don't fork. Emit TRACE-compatible Claims; your richer packet is a superset. Aim to **contribute the compliance-mapping layer to TRACE/CoSAI** and be its commercial reference implementation.
-- **Open-source the verifier + publish the packet spec.** A reviewer must be able to verify offline without trusting you.
-- **Write the honest threat model:** software-grade = *tamper-evident, not tamper-proof*; a sufficiently privileged host process can lie; TEE attestation is the roadmap that closes this. Never oversell. (This directly answers the panel's #1 dealbreaker and the AgentTrust comparison.)
-
-### 3.3 GTM (one open decision — recommendation given)
-Both panels flagged the three-body GTM. Two viable motions:
-- **(A) Sell to deal-stuck regulated startups** (transactional, fast, high churn) — gets pilots + revenue + demand proof fastest.
-- **(B) Sell to the enterprise security *reviewers* receiving the packets** (durable, slow, network-effect) — the receiver is the better long-term customer and the seed of the moat.
-
-**Recommendation:** run **A to fund and prove**, instrument it so every pilot's packets land in front of **B**, and convert to B as the durable motion. **DECISION NEEDED FROM YOU:** confirm A-to-seed-B, or pick one. Everything in Phase 5 depends on this.
+### T4. Git housekeeping before push
+```bash
+rm -f .git/gc.log && git prune && git gc
+```
+**Acceptance:** `git gc` runs clean; push to origin succeeds.
 
 ---
 
-## 4. Moat (the panel's #1 doubt — must be deliberate)
-The software is cloneable; the moat is not in the code. Build these on purpose:
-1. **Verifier network effect (the real moat).** Every pilot's packet trains another enterprise security reviewer to recognize/accept the format. Value compounds on the *receiver* side. Race to reviewer recognition.
-2. **Maintained compliance-translation.** Framework mapping kept current as SOC2/GDPR/PCI/EU-AI-Act/OTel-conventions drift — a forever-cost competitors won't carry.
-3. **Load-bearing enforcement.** Block/redact things observers structurally can't, with a published p99.
-4. **Standard-alignment, not opposition.** Be the reference implementation of the open standard, not a proprietary rival to it.
-5. **Audit-firm acceptance.** A named assurance firm on record accepting the packet as control evidence (Priya/Dana's flip-to-yes).
+## P1 — before the first external pilot
+
+### T5. Sidecar dry-run in a clean environment
+**Why:** The deploy templates exist but have never been rehearsed outside the dev machine. The pilot pitch is "runs in your VPC" — prove it once internally.
+**How:** On a clean machine/VM (not your laptop): `docker build` the console image, bring up `deploy/sidecar/docker-compose.yml`, run a scenario (real key or explicitly-labeled local mode), download the packet, verify it offline with the CLI from a *different* machine. Fix whatever breaks; update `docs/SIDECAR_DEPLOYMENT.md` with any missing steps.
+**Acceptance:** documented start-to-verified-packet walkthrough executed on a machine with no prior repo state.
+
+### T6. Live-provider latency report
+**Why:** `docs/LATENCY_REPORT.json` is honest but measures the local-deterministic path only (request p99 ≈ 152ms; boundary overhead ≈ 0–1ms — quote the boundary number, it's genuinely good). The playbook requires a live-provider report per pilot environment.
+**How:** with `OPENAI_API_KEY` set, `npm run measure:latency` against a provider-backed instance; save as `docs/LATENCY_REPORT_LIVE.json` with the same honest labeling; reference it from `docs/SIDECAR_DEPLOYMENT.md`.
+**Acceptance:** a tracked live-provider report exists and is linked from the deployment doc.
+
+### T7. Update the landing page (separate repo — `traceryx-landing` on Vercel)  **[COORDINATE WITH FOUNDER/TANAY]**
+**Why:** It still reads as a pure waitlist for a future sidecar; the sidecar + verifier + pilot kit now exist, so the copy can finally be true.
+**What:** keep the waitlist, add: link to the repo quickstart (or private-access instructions per T1), the "verify a packet in 60 seconds" demo (T2), and the pilot playbook framing (90-day paid pilot, fee credited to annual). Remove/soften any claim the product doesn't meet — check "no agent code changes" against `docs/PILOT_ONBOARDING.md` integration-path honesty (OTel-native = config change; non-instrumented = one-time setup).
+**Acceptance:** every landing-page claim maps to something in the repo a reviewer can check.
 
 ---
 
-## 5. Phased plan (each phase shippable + verifiable)
+## P2 — during pilots (don't block the push on these)
 
-### Phase 0 — Prove it & protect it (the #1 next action — NOT yet done)
-This is now the highest-priority work because Phases 1–4 are built but the founding proof and the commit are missing.
-1. **Real OpenAI run (the non-negotiable).** With a live `OPENAI_API_KEY`, run a scenario; confirm the saved run shows `source:"openai-chatgpt"`, `model:"gpt-5.5"` or the configured `OPENAI_MODEL`, real token counts, ≥1 tool call intercepted at the boundary, and a verifying signature + chain. **Save that packet.** Today there is *zero* real OpenAI data — this gate is open.
-2. ✅ **Measure p99 enforcement latency** locally; `docs/LATENCY_REPORT.json` and `docs/LATENCY_REPORT.md` record local deterministic sidecar p99. Rerun in each customer/OpenAI environment before claiming production blocking-path latency.
-3. **Commit & PR.** Checkpoint the 26 untracked + 37 modified + 14 deleted files; separate the new TracerYX artifacts from the unrelated legacy deletions (`console-workspace.tsx`, old `components/ui/*`, `lib/api-client.ts`, etc.). Open a PR so this is reviewable and recoverable.
-4. Confirm demo-login affordances are removed before any external access.
-- **Exit:** local p99 is saved; remaining Phase 0 exit blockers are a saved, verified **real** OpenAI-backed packet and a clean, committed, reviewable branch.
-
-### Phase 1 — Make the packet the hero, open & TRACE-aligned (the wedge) — ✅ DONE
-1. ✅ `EvidencePacketBody` (`v2`) emits a **TRACE-compatible Claim** inside the signed body (`trace-claim.ts`).
-2. ✅ **Open-source verifier** shipped — CLI (`bin/traceryx-verify.mjs`) + offline WebCrypto page (`public/traceryx-offline-verifier.html`), no server dependency.
-3. ✅ **Spec + honest threat model** published (`docs/TRACERYX_PACKET_SPEC.md`, `docs/TRACERYX_THREAT_MODEL.md`).
-4. ✅ Spec explicitly states "the dashboard is only a viewer."
-- **Exit:** ✅ met — packet verifies offline from the spec; validates as a TRACE trust record. *(Optional follow-up: a public-facing "verify this packet" landing entry point.)*
-
-### Phase 2 — The in-VPC enforcing sidecar (the product) — ⚠️ MOSTLY DONE (latency + real-env proof open)
-1. ✅ Distributable container + `deploy/sidecar/{k8s,compose,README}` + `Dockerfile`/`.env.example`/`.dockerignore`/`docs/SIDECAR_DEPLOYMENT.md`.
-2. ✅ Deploy artifacts present.
-3. ✅ Integration-path honesty documented (OTel-native = config; non-instrumented = one-time setup, not zero-touch).
-4. ✅ Local deterministic enforcement p99 measured and documented. ⚠️ Customer/OpenAI-environment p99 must still be measured for each production pilot.
-- **Exit:** artifacts and local p99 are done; still need a **real OpenAI-backed sample-agent run through the sidecar in a separate env with data-never-leaves proof.**
-
-### Phase 3 — Compliance-translation depth + audit-firm acceptance (the moat) — ⚠️ CODE DONE / HUMAN OPEN
-1. ✅ Framework mapping (`controls.ts`) with run-evidence pointers in the packet.
-2. ⚠️ **Human-led:** audit acceptance playbook is written; no named audit/assurance firm acceptance is claimed yet.
-3. ✅ Honest compliance posture in the collateral (no faked SOC2/TEE/logos).
-- **Exit:** mapping done; **audit-firm acceptance still to start** — define a maintenance cadence and open ≥1 conversation.
-
-### Phase 4 — Hosted viewer + security-review collateral (support, not hero) — ✅ MOSTLY DONE
-1. ✅ Hosted app reframed as a viewer; packet spec says so.
-2. ✅ **Tenant isolation + org-scoped API keys built AND tested** (`runtime-api.spec.ts` passes: "private tenant data stays scoped"); rate limiting + health endpoint added. *(Note: persistence is still the file-locked JSON store, not Postgres — acceptable while the sidecar/in-VPC path is the product and the hosted viewer stays non-regulated; revisit if the hosted viewer ever holds real multi-tenant data.)*
-3. ✅ Security-review collateral drafted (`docs/SECURITY_REVIEW_PACKET.md`, `docs/PILOT_ONBOARDING.md`). ✅ BAA starting template added for the regulated-sidecar path.
-- **Exit:** collateral and BAA template are ready; remaining = friendly-reviewer read-through.
-
-### Phase 5 — Pilot motion & demand proof (the thing VCs require) — ❌ NOT STARTED (now the main remaining work)
-1. **Target deal-stuck regulated startups** (healthcare/fintech first — highest WTP, enforcement+BAA gates real revenue).
-2. **Paid 90-day pilot**, fixed fee credited to annual, with a **written success criterion + end date**: *"by day 90, the pilot's enterprise customer's security team accepts a TracerYX packet in a real review."*
-3. Instrument so each pilot's packets reach enterprise reviewers (seed the §4 network effect / GTM-B).
-4. ✅ Execute the §3.3 GTM decision as default A-to-seed-B unless the human owner overrides it.
-- **Exit:** **≥1 paid pilot where the packet unblocked a named enterprise deal** (this single outcome flips ~4 VCs and is the seed-round unlock).
+- **T8. Internal-docs restructure** (if T1 = private): move internal working docs to `docs/internal/` and update the 7+ script references — coordinated half-day change; run full gates after.
+- **T9. Postgres adapter** (`DATABASE_URL` is already reserved in `.env.example`): only needed if the hosted viewer ever holds real multi-tenant customer data. The file-backed store is fine for single-tenant sidecar pilots.
+- **T10. Human/GTM (not dev):** audit-firm packet acceptance, BAA counsel review, design-partner outreach, pricing one-pager from `docs/PILOT_ACCEPTANCE_PLAYBOOK.md`.
 
 ---
 
-## 6. Definition of done (panel-aligned) — status as of 2026-06-29
-- [x] Packet is the hero: TRACE-compatible, **offline-verifiable via open-source verifier + published spec**. ✅
-- [x] Honest *tamper-evident-not-tamper-proof* threat model published; no overclaim vs. TEE/AgentTrust. ✅
-- [~] In-VPC enforcing sidecar: data never leaves the customer network *(artifacts done)*; **local p99 latency published** ✅; customer/OpenAI p99 per pilot pending; BAA-ready path ✅ (template requires counsel review).
-- [~] Compliance mapping current + maintained ✅; audit acceptance playbook ✅; **≥1 named audit firm** accepting the packet ❌ (human-led, not claimed).
-- [x] Hosted app is a thin viewer only; tenant isolation built **and tested** ✅ (no regulated data through multi-tenant).
-- [x] GTM decision (§3.3) made as A-to-seed-B; pilots target deal-stuck regulated startups. ✅
-- [ ] **≥1 paid pilot where the evidence packet unblocked a named enterprise deal.** ❌ — *the seed unlock.*
-- [~] `tsc --noEmit` + `next build` + `npm run test:ui` green ✅; **one saved real OpenAI-backed packet** ❌ — *still the founding non-negotiable, unmet.*
-- [ ] **Work committed + PR opened** ❌ — *everything is uncommitted; protect it first.*
+## Definition of "pilot-pushable" (check all before sharing the repo)
 
-## 7. Explicitly out of scope (honest roadmap)
-- Real TEE attestation (needs H100-CC/TDX/SEV-SNP hardware — human-provisioned; this is what closes the threat-model gap).
-- Winning on dashboard/trace-viewer UX (conceded to Langfuse/Arize/Braintrust — not the battle).
-- Broad self-serve GTM to non-regulated founders with no stuck deal (disqualify hard — thin TAM).
-- Billing/SSO/scale hardening beyond a handful of pilots.
+- [ ] T1 decided; no internal strategy in whatever remote clients can see (including history).
+- [ ] T2 done: committed sample packet with `run.source: "openai-chatgpt"` + 60-second verify demo works from a fresh clone.
+- [ ] T3 done: one consistent provider story across code, docs, landing, pitch.
+- [ ] T4 done: clean push to origin.
+- [ ] All gates green (below).
 
-## 8. What only the human can supply (flag, don't fake)
-- The decision on §3.3 GTM (sell-to-startup vs. sell-to-reviewer; recommendation: A-to-seed-B).
-- The decision to formally adopt/contribute to TRACE/CoSAI (vs. stay independent-but-compatible).
-- Relationships: a named audit/assurance firm; deal-stuck regulated design partners; any logos.
-- Managed infra + production secrets + `OPENAI_API_KEY` budget for pilots.
-- Legal: BAA template, DPA, data-deletion/subprocessor statements.
-- TEE hardware for the attestation milestone.
+## Gate commands (run all before any push)
+
+```bash
+cd agent-capsule-console
+npx tsc --noEmit && npm run build && npm run test:ui
+cd ..
+python3 scripts/oss-security-posture-audit.py
+python3 scripts/release-readiness-audit.py
+```
