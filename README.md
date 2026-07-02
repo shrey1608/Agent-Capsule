@@ -1,10 +1,57 @@
-# TracerYX / Agent Capsule
+# TracerYX
 
-Current product path: TracerYX is the in-VPC sidecar and offline-verifiable evidence-packet runtime for regulated AI-agent pilots. The dashboard is a thin viewer; the signed packet, verifier, sidecar deployment, and policy boundary are the product. See [docs/REPO_STRUCTURE.md](docs/REPO_STRUCTURE.md), [docs/SIDECAR_DEPLOYMENT.md](docs/SIDECAR_DEPLOYMENT.md), and [agent-capsule-console/README.md](agent-capsule-console/README.md).
+**Prove what your AI agents do — without exposing the data.**
 
-The older Agent Capsule SDK/local-review modules remain in this repository because they still support real-agent instrumentation, conformance fixtures, local customer-safe evidence generation, and CI gates.
+TracerYX is a runtime trust plane for AI agents. It sits at the agent's tool/egress boundary, **enforces** policy in real time (allow / redact / hash / block — the agent is stopped, not just observed), and turns every run into a **signed, hash-chained evidence packet** that a security reviewer can verify **offline, without trusting us or our servers**.
 
-# Agent Capsule
+- **Enforcement, not just observability.** Deny-by-default destination allowlists, PII/secret/payment egress rules, payment ceilings, and injection screens are evaluated inline on every tool call.
+- **One shareable evidence file.** Each run produces an Ed25519-signed, hash-chained packet mapping run behavior line-by-line to SOC 2, GDPR Art. 32, PCI-DSS, and EU AI Act controls — with an open [packet spec](docs/TRACERYX_PACKET_SPEC.md) and a [TRACE-compatible](https://github.com/agentrust-io/trace-spec) trust-record projection inside the signed body.
+- **Verify without trusting the vendor.** Use the [CLI verifier](agent-capsule-console/bin/traceryx-verify.mjs) or the [static offline verifier page](agent-capsule-console/public/traceryx-offline-verifier.html) — both check the signature and hash chain locally.
+- **Runs in your VPC.** Deploy as a [sidecar](docs/SIDECAR_DEPLOYMENT.md) (Docker / Compose / Kubernetes templates in [`agent-capsule-console/deploy/sidecar/`](agent-capsule-console/deploy/sidecar/)) so regulated data never leaves your network.
+- **OpenTelemetry-native.** Emits OTLP/JSON and ingests external agent telemetry (`POST /api/traceryx/otel/v1/traces`) — keep your existing observability stack; add the security plane beside it.
+
+## Quickstart (5 minutes)
+
+```bash
+cd agent-capsule-console
+npm ci
+cp .env.example .env   # set TRACERYX_JWT_SECRET; set OPENAI_API_KEY for provider-backed runs
+npm run dev -- --port 3021
+```
+
+Open `http://127.0.0.1:3021/runtime/signup`, run a protected agent scenario, watch the lineage graph and egress ledger, then download the signed evidence packet and verify it:
+
+```bash
+npm run verify:packet -- packet.json --public-key public-key.pem --json
+```
+
+Full runtime documentation: [`agent-capsule-console/README.md`](agent-capsule-console/README.md).
+
+## Pilot & security-review documentation
+
+| Document | What it answers |
+| --- | --- |
+| [Pilot onboarding](docs/PILOT_ONBOARDING.md) | How to wire your agent in (native tool loop or OTLP ingest) |
+| [Sidecar deployment](docs/SIDECAR_DEPLOYMENT.md) | In-VPC deployment and latency measurement |
+| [Evidence packet spec](docs/TRACERYX_PACKET_SPEC.md) | Exact signed-artifact format and verification rules |
+| [Threat model](docs/TRACERYX_THREAT_MODEL.md) | Honest scope: tamper-evident, **not** tamper-proof; TEE is roadmap |
+| [Security review packet](docs/SECURITY_REVIEW_PACKET.md) | Data flow, isolation, and handling for reviewers |
+| [Pilot acceptance playbook](docs/PILOT_ACCEPTANCE_PLAYBOOK.md) | The 90-day paid-pilot operating plan |
+| [BAA starting template](docs/PILOT_BAA_TEMPLATE.md) | Counsel-review-required baseline for regulated pilots |
+| [Latency report](docs/LATENCY_REPORT.json) | Measured local boundary p50/p95/p99 (live-provider report pending per pilot) |
+| [Limitations](LIMITATIONS.md) | Explicit non-claims — read this before relying on any claim |
+
+## What TracerYX does **not** claim
+
+Software attestation only, today: packets are tamper-evident, not tamper-proof; a privileged host process could lie to the recorder. Hardware-backed TEE attestation (attestation-gated key release on H100-CC / Intel TDX / AMD SEV-SNP) is the roadmap that closes this gap, and we will never render a fake attestation. No SOC 2 Type II report exists yet. See [LIMITATIONS.md](LIMITATIONS.md) and the [threat model](docs/TRACERYX_THREAT_MODEL.md).
+
+## Repository layout
+
+The TracerYX runtime lives in [`agent-capsule-console/`](agent-capsule-console/). The remaining directories are the original **Agent Capsule** local-first SDK/CLI modules (Python/TypeScript/Go/Java/Rust SDKs, policy engine, local review service), retained for real-agent instrumentation, conformance fixtures, and CI gates. See [docs/REPO_STRUCTURE.md](docs/REPO_STRUCTURE.md) for the full map. The legacy documentation follows below.
+
+---
+
+# Agent Capsule (legacy module documentation)
 
 Agent Capsule is an open-source, local-first SDK and CLI for instrumenting AI agent workflows, recording encrypted local traces, evaluating data-movement policy, and exporting safe evidence without Agent Capsule uploading or exporting plaintext prompts, documents, tool payloads, model outputs, secrets, or user identifiers.
 
