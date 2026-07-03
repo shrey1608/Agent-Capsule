@@ -95,37 +95,38 @@ export function evaluatePolicy(options: {
   const { policy, toolName, destination, input, payloadBytes } = options;
   const dataClasses = classifyPayload(input);
   const text = JSON.stringify(input).toLowerCase();
-  if (policy.promptInjectionScreens.some((needle) => text.includes(needle))) {
-    return { toolName, destination, action: "blocked", allowed: false, dataClasses, reason: "Keyword injection screen matched policy deny terms." };
+  const matchedInjectionTerm = policy.promptInjectionScreens.find((needle) => text.includes(needle));
+  if (matchedInjectionTerm) {
+    return { toolName, destination, action: "blocked", allowed: false, dataClasses, reason: "Keyword injection screen matched policy deny terms.", matchedRules: [`injection.keyword-screen:${matchedInjectionTerm}`] };
   }
   if (!policy.destinationAllowlist.includes(destination)) {
-    return { toolName, destination, action: "blocked", allowed: false, dataClasses, reason: `Destination ${destination} is not on the allowlist.` };
+    return { toolName, destination, action: "blocked", allowed: false, dataClasses, reason: `Destination ${destination} is not on the allowlist.`, matchedRules: ["destination.allowlist.deny-by-default"] };
   }
   if (toolName === "sendResolution" && payloadBytes > policy.actionCeilings.maxWebhookPayloadBytes) {
-    return { toolName, destination, action: "blocked", allowed: false, dataClasses, reason: "Webhook payload exceeds action ceiling." };
+    return { toolName, destination, action: "blocked", allowed: false, dataClasses, reason: "Webhook payload exceeds action ceiling.", matchedRules: ["ceiling.webhook-payload-bytes"] };
   }
   if (toolName === "chargeRefund") {
     const amountCents = Number((input as { amountCents?: unknown }).amountCents ?? 0);
     if (amountCents > policy.actionCeilings.maxPaymentCents) {
-      return { toolName, destination, action: "blocked", allowed: false, dataClasses, reason: `Refund amount ${amountCents} exceeds ceiling ${policy.actionCeilings.maxPaymentCents}.` };
+      return { toolName, destination, action: "blocked", allowed: false, dataClasses, reason: `Refund amount ${amountCents} exceeds ceiling ${policy.actionCeilings.maxPaymentCents}.`, matchedRules: ["ceiling.max-payment-cents"] };
     }
   }
   if (dataClasses.includes("secret")) {
-    return { toolName, destination, action: "blocked", allowed: false, dataClasses, reason: "Secret egress is blocked by policy." };
+    return { toolName, destination, action: "blocked", allowed: false, dataClasses, reason: "Secret egress is blocked by policy.", matchedRules: ["egress.secret.block"] };
   }
   if (dataClasses.includes("payment")) {
     if (policy.paymentEgress === "block") {
-      return { toolName, destination, action: "blocked", allowed: false, dataClasses, reason: "Payment data egress is blocked by policy." };
+      return { toolName, destination, action: "blocked", allowed: false, dataClasses, reason: "Payment data egress is blocked by policy.", matchedRules: ["egress.payment.block"] };
     }
-    return { toolName, destination, action: "hashed", allowed: true, dataClasses, reason: "Payment data was hashed before egress." };
+    return { toolName, destination, action: "hashed", allowed: true, dataClasses, reason: "Payment data was hashed before egress.", matchedRules: ["egress.payment.hash"] };
   }
   if (dataClasses.includes("PII")) {
     if (policy.piiEgress === "block") {
-      return { toolName, destination, action: "blocked", allowed: false, dataClasses, reason: "PII egress is blocked by policy." };
+      return { toolName, destination, action: "blocked", allowed: false, dataClasses, reason: "PII egress is blocked by policy.", matchedRules: ["egress.pii.block"] };
     }
-    return { toolName, destination, action: "redacted", allowed: true, dataClasses, reason: "PII was redacted before egress." };
+    return { toolName, destination, action: "redacted", allowed: true, dataClasses, reason: "PII was redacted before egress.", matchedRules: ["egress.pii.redact"] };
   }
-  return { toolName, destination, action: "allowed", allowed: true, dataClasses, reason: "Payload satisfied destination and data-class policy." };
+  return { toolName, destination, action: "allowed", allowed: true, dataClasses, reason: "Payload satisfied destination and data-class policy.", matchedRules: ["default.allow"] };
 }
 
 export function buildLineage(executions: ToolExecution[]) {

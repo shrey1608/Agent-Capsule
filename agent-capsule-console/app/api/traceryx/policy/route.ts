@@ -8,6 +8,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const policySchema = z.object({
+  enforcementMode: z.enum(["enforce", "shadow"]).optional().default("enforce"),
   destinationAllowlist: z.array(z.string().min(1)).min(1),
   piiEgress: z.enum(["redact", "block"]),
   paymentEgress: z.enum(["hash", "block"]),

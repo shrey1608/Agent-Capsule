@@ -9,10 +9,19 @@ import { buildReviewLaunchChecklist } from "@/lib/traceryx/review-readiness";
 import { buildNextReviewerTargets, getReviewerRoleRubric, reviewerCoverageRoles, summarizeReviewerCoverage } from "@/lib/traceryx/reviewer-coverage";
 import { buildReviewerImprovementLedger, isOpenReviewerObjection, reviewerGapCategories, reviewerGapCategoryLabel, summarizeResolvedReviewerImprovements, summarizeReviewerGapThemes } from "@/lib/traceryx/reviewer-gaps";
 import { summarizePendingReviewerShares } from "@/lib/traceryx/reviewer-share";
-import type { BoundaryPolicy, EvidencePacket, PolicyAuditEntry, ReviewerFeedback, ReviewerShare, RuntimeRun, RuntimeScenario, RuntimeSession } from "@/lib/traceryx/types";
+import type { BoundaryPolicy, EvidencePacket, PolicyAuditEntry, PolicyDecision, ReviewerFeedback, ReviewerShare, RuntimeRun, RuntimeScenario, RuntimeSession } from "@/lib/traceryx/types";
 
 type ReviewerShareSummary = Omit<ReviewerShare, "tokenHash">;
 type DashboardView = "overview" | "lineage" | "evidence" | "controls" | "reviewers" | "policy";
+type SimulationResult = {
+  simulated: boolean;
+  policyVersion: number;
+  enforcementMode: "enforce" | "shadow";
+  destination: string;
+  payloadBytes: number;
+  decision: Omit<PolicyDecision, "id" | "at">;
+  transformedPreview: unknown;
+};
 
 const dashboardViews = [
   { value: "overview", label: "Overview", helper: "Run status and quick metrics", icon: LayoutDashboard },
@@ -68,6 +77,10 @@ export function RuntimeDashboard({
   const [shareTargetRole, setShareTargetRole] = useState<ReviewerFeedback["role"]>("startup-founder");
   const [feedbackResolutions, setFeedbackResolutions] = useState<Record<string, string>>({});
   const [copiedOtelRunId, setCopiedOtelRunId] = useState("");
+  const [playgroundTool, setPlaygroundTool] = useState("sendResolution");
+  const [playgroundInput, setPlaygroundInput] = useState('{\n  "customerId": "cust-2048",\n  "summary": "Refund issued. Contact alice@example.com for follow-up."\n}');
+  const [playgroundResult, setPlaygroundResult] = useState<SimulationResult | null>(null);
+  const [simulating, setSimulating] = useState(false);
   const [selectedView, setSelectedView] = useState<DashboardView>("overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   useEffect(() => {
@@ -177,6 +190,7 @@ export function RuntimeDashboard({
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        enforcementMode: policyState.enforcementMode ?? "enforce",
         destinationAllowlist: policyState.destinationAllowlist,
         piiEgress: policyState.piiEgress,
         paymentEgress: policyState.paymentEgress,
@@ -192,6 +206,32 @@ export function RuntimeDashboard({
     }
     setPolicyState(payload.policy);
     setPolicyAudit((current) => payload.policyAudit ?? current);
+  }
+
+  async function simulateToolCall() {
+    setSimulating(true);
+    setError("");
+    setPlaygroundResult(null);
+    let parsedInput: unknown;
+    try {
+      parsedInput = JSON.parse(playgroundInput);
+    } catch {
+      setSimulating(false);
+      setError("Playground input must be valid JSON.");
+      return;
+    }
+    const response = await fetch("/api/traceryx/simulate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ toolName: playgroundTool, input: parsedInput })
+    });
+    const payload = (await response.json()) as SimulationResult & { error?: string };
+    setSimulating(false);
+    if (!response.ok) {
+      setError(payload.error ?? "Simulation failed.");
+      return;
+    }
+    setPlaygroundResult(payload);
   }
 
   async function copyIngestCurl() {
@@ -472,6 +512,7 @@ export function RuntimeDashboard({
                   <p className="break-all rounded-lg bg-muted ring-1 ring-foreground/10 p-3 font-mono text-xs">{selectedPacket.canonicalHash}</p>
                   <Button asChild variant="outline"><a href={`/api/traceryx/evidence/${selectedPacket.id}/download`}><ArrowDownToLine size={18} />Download packet</a></Button>
                   <Button asChild variant="outline"><a href={`/api/traceryx/evidence/${selectedPacket.id}/trace-claim`}><ArrowDownToLine size={18} />Download TRACE claim</a></Button>
+                  <Button asChild variant="outline"><a href={`/api/traceryx/evidence/${selectedPacket.id}/report`} rel="noreferrer" target="_blank"><FileCheck2 size={18} />Attestation report</a></Button>
                   <Button asChild variant="outline"><a href={`/runtime/verify/${selectedPacket.id}`}><ShieldCheck size={18} />Public verify</a></Button>
                   <Button asChild variant="outline"><a href="/traceryx-offline-verifier.html" target="_blank" rel="noreferrer"><ExternalLink size={18} />Offline verifier</a></Button>
                   <Button asChild variant="outline"><a href={`/api/traceryx/runs/${selectedRun?.id}/otel`}><GitBranch size={18} />OTel export</a></Button>
@@ -688,6 +729,18 @@ export function RuntimeDashboard({
               </div>
               <div className="grid grid-cols-3 gap-3 text-sm max-lg:grid-cols-1">
                 <label className="grid gap-2 rounded-lg p-3 font-semibold text-muted-foreground">
+                  Enforcement mode
+                  <select
+                    className="ds-field h-10 text-foreground"
+                    value={policyState.enforcementMode ?? "enforce"}
+                    onChange={(event) => setPolicyState((current) => ({ ...current, enforcementMode: event.target.value as NonNullable<BoundaryPolicy["enforcementMode"]> }))}
+                  >
+                    <option value="enforce">enforce - apply redact, hash, and block</option>
+                    <option value="shadow">shadow - record decisions, let calls through</option>
+                  </select>
+                  <span className="text-xs font-normal">Shadow mode shows what would have been blocked without touching live traffic. Decisions are still recorded and signed.</span>
+                </label>
+                <label className="grid gap-2 rounded-lg p-3 font-semibold text-muted-foreground">
                   Destination allowlist
                   <textarea
                     className="ds-field min-h-24 font-mono text-xs text-foreground"
@@ -751,6 +804,43 @@ export function RuntimeDashboard({
                 <h3 className="text-lg font-semibold">Policy version history</h3>
                 {policyAudit.length ? <div className="grid gap-2">{policyAudit.slice(0, 5).map((entry) => <article className="rounded-lg p-3 ring-1 ring-foreground/10" key={entry.id}><div className="flex flex-wrap items-center justify-between gap-2"><strong>v{entry.previousVersion} to v{entry.nextVersion}</strong><span className="text-xs text-muted-foreground">{formatRuntimeDate(entry.changedAt)}</span></div><p className="mt-1 text-sm text-muted-foreground">{entry.actorEmail} changed {entry.changes.map((change) => change.field).join(", ") || "policy metadata"}.</p></article>)}</div> : <p className="rounded-lg border border-dashed p-4 text-muted-foreground">No policy changes have been recorded yet.</p>}
               </div>
+              <div className="mt-4 grid gap-3" data-policy-playground>
+                <h3 className="text-lg font-semibold">Policy playground</h3>
+                <p className="text-sm text-muted-foreground">Test a tool call against the saved policy without running an agent or recording anything. The rule trace explains exactly why a call is allowed, redacted, hashed, or blocked.</p>
+                <div className="grid grid-cols-[220px_1fr] items-start gap-3 max-lg:grid-cols-1">
+                  <label className="grid gap-2 text-sm font-semibold text-muted-foreground">
+                    Tool
+                    <select className="ds-field h-10 text-foreground" value={playgroundTool} onChange={(event) => setPlaygroundTool(event.target.value)}>
+                      <option value="lookupCustomer">lookupCustomer</option>
+                      <option value="fetchOrder">fetchOrder</option>
+                      <option value="chargeRefund">chargeRefund</option>
+                      <option value="sendResolution">sendResolution</option>
+                    </select>
+                    <Button variant="outline" onClick={simulateToolCall} disabled={!hydrated || simulating}>
+                      <Play size={16} />{simulating ? "Simulating" : "Simulate call"}
+                    </Button>
+                  </label>
+                  <label className="grid gap-2 text-sm font-semibold text-muted-foreground">
+                    Tool input JSON
+                    <textarea className="ds-field min-h-28 font-mono text-xs text-foreground" value={playgroundInput} onChange={(event) => setPlaygroundInput(event.target.value)} />
+                  </label>
+                </div>
+                {playgroundResult ? (
+                  <article className="grid gap-2 rounded-lg p-4 ring-1 ring-foreground/10" data-playground-result>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`rounded-lg px-2 py-1 text-xs font-semibold ring-1 ring-foreground/10 ${playgroundResult.decision.allowed ? "text-success" : "text-destructive"}`}>{playgroundResult.decision.action}</span>
+                      <span className="rounded-lg px-2 py-1 text-xs font-semibold ring-1 ring-foreground/10">policy v{playgroundResult.policyVersion} ({playgroundResult.enforcementMode})</span>
+                      <span className="rounded-lg px-2 py-1 text-xs font-semibold ring-1 ring-foreground/10">destination: {playgroundResult.destination}</span>
+                      <span className="rounded-lg px-2 py-1 text-xs font-semibold ring-1 ring-foreground/10">classes: {playgroundResult.decision.dataClasses.join(", ")}</span>
+                    </div>
+                    <p className="text-sm">{playgroundResult.decision.reason}</p>
+                    <p className="text-xs text-muted-foreground">Rule trace: <code className="font-mono">{(playgroundResult.decision.matchedRules ?? []).join(" → ") || "n/a"}</code></p>
+                    {playgroundResult.transformedPreview !== null && playgroundResult.decision.action !== "allowed" ? (
+                      <pre className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs">{JSON.stringify(playgroundResult.transformedPreview, null, 2)}</pre>
+                    ) : null}
+                  </article>
+                ) : null}
+              </div>
             </section>
           ) : null}
         </section>
@@ -764,7 +854,7 @@ function Metric({ label, value, mono }: { label: string; value: string; mono?: b
 }
 
 function aggregateControls(runs: RuntimeRun[]) {
-  const frameworks = ["SOC 2", "GDPR Article 32", "PCI-DSS", "EU AI Act"] as const;
+  const frameworks = ["SOC 2", "GDPR Article 32", "PCI-DSS", "EU AI Act", "HIPAA 164.312"] as const;
   return frameworks.map((framework) => {
     const rows = runs.flatMap((run) => run.controls.filter((control) => control.framework === framework));
     return { framework, total: rows.length, pass: rows.filter((row) => row.status === "pass").length, latestEvidence: rows[0]?.evidence ?? "No run evidence yet." };

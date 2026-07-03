@@ -7,6 +7,8 @@ export type SpanKind = "agent" | "workflow" | "model" | "tool" | "egress" | "pol
 
 export type BoundaryPolicy = {
   version: number;
+  /** "enforce" applies boundary actions; "shadow" records every decision but lets calls through unmodified. Absent means "enforce". */
+  enforcementMode?: "enforce" | "shadow";
   destinationAllowlist: string[];
   piiEgress: "redact" | "block";
   secretEgress: "block";
@@ -61,6 +63,10 @@ export type PolicyDecision = {
   allowed: boolean;
   dataClasses: DataClass[];
   reason: string;
+  /** Ordered rule ids that produced this decision, e.g. "egress.secret.block". Absent on runs recorded before rule tracing. */
+  matchedRules?: string[];
+  /** True when the policy ran in shadow mode: the decision was recorded but the call was not transformed or blocked. */
+  shadowed?: boolean;
   at: string;
 };
 
@@ -102,7 +108,7 @@ export type EgressLedgerEntry = {
 };
 
 export type ControlResult = {
-  framework: "SOC 2" | "GDPR Article 32" | "PCI-DSS" | "EU AI Act";
+  framework: "SOC 2" | "GDPR Article 32" | "PCI-DSS" | "EU AI Act" | "HIPAA 164.312";
   control: string;
   status: "pass" | "fail" | "not_applicable";
   evidence: string;

@@ -65,7 +65,7 @@ export async function runRuntimeScenario(input: {
   }
 
   const completedAt = nowIso();
-  const blocked = context.decisions.some((decision) => !decision.allowed);
+  const blocked = context.decisions.some((decision) => !decision.allowed && !decision.shadowed);
   context.spans[0] = {
     ...context.spans[0],
     endTime: completedAt,

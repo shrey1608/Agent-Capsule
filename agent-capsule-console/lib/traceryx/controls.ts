@@ -130,6 +130,27 @@ export function buildControls(evidence: ControlEvidence): ControlResult[] {
       status: status(Boolean(modelSpan)),
       evidence: "Model execution metadata is recorded with model identity and token usage where available.",
       evidencePointer: modelSpan ? pointer("span", modelSpan.spanId, "gen_ai.request.model") : pointer("run", runId, "spans")
+    },
+    {
+      framework: "HIPAA 164.312",
+      control: "164.312(a)(1) Access control",
+      status: status(everyDecisionRecorded && decisions.every((decision) => decision.destination !== "unknown")),
+      evidence: "Every tool-boundary access resolves to an explicit destination and records an allow, redact, hash, or block decision.",
+      evidencePointer: anyDecision ? pointer("decision", anyDecision.id, "destination") : pointer("run", runId, "policyDecisions")
+    },
+    {
+      framework: "HIPAA 164.312",
+      control: "164.312(b) Audit controls",
+      status: status(spansRecorded && Boolean(policySpan)),
+      evidence: "Policy, tool, and egress spans record boundary activity that can be examined after the fact.",
+      evidencePointer: policySpan ? pointer("span", policySpan.spanId, "traceryx.policy.action") : pointer("run", runId, "spans")
+    },
+    {
+      framework: "HIPAA 164.312",
+      control: "164.312(e)(1) Transmission security",
+      status: status(piiProtected && secretsBlocked),
+      evidence: "PII-class payloads are redacted or blocked and secret-class payloads are blocked before external transmission.",
+      evidencePointer: piiDecision ? pointer("decision", piiDecision.id, "action") : pointer("run", runId, "policyDecisions")
     }
   ];
 }

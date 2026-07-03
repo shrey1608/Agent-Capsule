@@ -37,16 +37,19 @@ export async function executeToolCall(call: ToolCall, context: BoundaryContext) 
   const startedAt = nowIso();
   const destination = context.registry.resolveDestination(call.toolName, call.input);
   const payloadBytes = Buffer.byteLength(JSON.stringify(call.input));
+  const shadow = context.policy.enforcementMode === "shadow";
   const decision: PolicyDecision = {
     ...evaluatePolicy({ policy: context.policy, toolName: call.toolName, destination, input: call.input, payloadBytes }),
+    ...(shadow ? { shadowed: true } : {}),
     id: id("dec"),
     at: nowIso()
   };
-  const transformedInput = decision.action === "redacted" || decision.action === "hashed" ? redactPayload(call.input) : call.input;
-  const output = decision.allowed
+  const transformedInput = !shadow && (decision.action === "redacted" || decision.action === "hashed") ? redactPayload(call.input) : call.input;
+  const output = decision.allowed || shadow
     ? await context.registry.execute(call.toolName, transformedInput, destination)
     : { status: "blocked", reason: decision.reason, destination };
   const endedAt = nowIso();
+  const enforcedFailure = !decision.allowed && !shadow;
 
   context.spans.push(createSpan({
     traceId: context.traceId,
@@ -61,6 +64,8 @@ export async function executeToolCall(call: ToolCall, context: BoundaryContext) 
       "traceryx.policy.action": decision.action,
       "traceryx.policy.allowed": decision.allowed,
       "traceryx.policy.version": context.policy.version,
+      "traceryx.policy.matched_rules": decision.matchedRules ?? [],
+      "traceryx.policy.shadowed": shadow,
       "traceryx.data_classes": decision.dataClasses
     }
   }));
@@ -71,7 +76,7 @@ export async function executeToolCall(call: ToolCall, context: BoundaryContext) 
     kind: "tool",
     startedAt,
     endedAt,
-    status: decision.allowed ? { code: "OK" } : { code: "ERROR", message: decision.reason },
+    status: enforcedFailure ? { code: "ERROR", message: decision.reason } : { code: "OK" },
     attributes: {
       "gen_ai.tool.name": call.toolName,
       "traceryx.destination": destination,
@@ -87,12 +92,13 @@ export async function executeToolCall(call: ToolCall, context: BoundaryContext) 
     kind: "egress",
     startedAt,
     endedAt,
-    status: decision.allowed ? { code: "OK" } : { code: "ERROR", message: decision.reason },
+    status: enforcedFailure ? { code: "ERROR", message: decision.reason } : { code: "OK" },
     attributes: {
       "net.peer.name": destination,
       "traceryx.data_classes": decision.dataClasses,
       "traceryx.disposition": decision.action,
-      "traceryx.allowed": decision.allowed
+      "traceryx.allowed": decision.allowed,
+      "traceryx.policy.shadowed": shadow
     }
   }));
 

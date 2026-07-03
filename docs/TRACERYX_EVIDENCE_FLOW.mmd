@@ -1,0 +1,22 @@
+sequenceDiagram
+  autonumber
+  participant A as Agent
+  participant B as TracerYX boundary
+  participant T as Tool / destination
+  participant P as Packet builder
+  participant R as Reviewer (offline verifier)
+
+  A->>B: tool call (name, payload, destination)
+  B->>B: classify data classes (PII / secret / payment / internal)
+  B->>B: evaluate policy (allowlist, ceilings, injection screen, egress rules)
+  alt allowed
+    B->>T: forward call unchanged
+  else redact / hash
+    B->>T: forward transformed payload only
+  else blocked
+    B-->>A: containment result — call never egresses
+  end
+  B->>P: decision + OTel spans + lineage edge
+  P->>P: canonical JSON → SHA-256 → Ed25519 sign → append to org hash chain
+  P-->>R: one packet file + published public key
+  R->>R: verify signature + chain link locally — no trust in the vendor required
