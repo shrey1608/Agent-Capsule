@@ -17,14 +17,8 @@ permissions:
 
 jobs:
   codeql:
-    name: CodeQL (${{ matrix.language }})
+    name: CodeQL
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        language:
-          - python
-          - javascript-typescript
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -32,46 +26,35 @@ jobs:
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
         with:
-          languages: ${{ matrix.language }}
+          languages: javascript-typescript,python
 
       - name: Autobuild
         uses: github/codeql-action/autobuild@v3
 
       - name: Analyze
         uses: github/codeql-action/analyze@v3
-        with:
-          category: /language:${{ matrix.language }}
 
-  python-security:
-    name: Python dependency and SAST scan
+  npm-audit:
+    name: npm audit
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up Node
+        uses: actions/setup-node@v4
         with:
-          python-version: "3.11"
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: agent-capsule-console/package-lock.json
 
-      - name: Install local Python packages and scanners
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install bandit[toml] pip-audit
-          python -m pip install -e policy-engine -e sdk-python -e local-api -e cli
+      - name: Install console dependencies
+        run: npm ci
+        working-directory: agent-capsule-console
 
-      - name: pip-audit
-        run: pip-audit --progress-spinner off --skip-editable
-
-      - name: bandit
-        run: >
-          bandit -q -r
-          cli/src
-          local-api/src
-          policy-engine/src
-          sdk-python/src
-          scripts
-          -x scripts/test_*.py,cli/tests,local-api/tests,policy-engine/tests,sdk-python/tests
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+        working-directory: agent-capsule-console
 
   dependency-review:
     name: Dependency review

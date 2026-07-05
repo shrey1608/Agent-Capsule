@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "TracerYX Review Console",
-  description: "Private local AI-agent evidence review console powered by Agent Capsule"
+  description: "Private AI-agent evidence review console powered by TracerYX"
 };
 
 export default function RootLayout({

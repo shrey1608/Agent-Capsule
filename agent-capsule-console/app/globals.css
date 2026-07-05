@@ -577,7 +577,6 @@ p {
 .enterprise-remediation-panel,
 .enterprise-advanced-details,
 .trace-details-panel,
-.real-agent-panel,
 .evidence-package-panel,
 .proof-card,
 .settings-panel,
@@ -602,7 +601,6 @@ p {
 .enterprise-remediation-panel,
 .enterprise-advanced-details,
 .trace-details-panel,
-.real-agent-panel,
 .evidence-package-panel,
 .proof-card,
 .settings-panel,
@@ -954,49 +952,6 @@ p {
 .live-test-card {
   border-color: oklch(var(--info) / 0.35);
   background: oklch(var(--info-soft));
-}
-
-.real-agent-panel,
-.manifest-proof-panel {
-  display: grid;
-  gap: 14px;
-  border-color: oklch(var(--info) / 0.35);
-  background: oklch(var(--info-soft));
-}
-
-.real-agent-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 14px;
-  align-items: start;
-}
-
-.real-agent-header h3 {
-  font-size: 22px;
-}
-
-.real-agent-header p {
-  margin-top: 6px;
-  max-width: 820px;
-}
-
-.real-agent-facts,
-.manifest-proof-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border: 1px solid oklch(var(--border));
-  border-radius: 8px;
-  background: oklch(var(--card));
-  overflow: hidden;
-}
-
-.manifest-proof-grid {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
-
-.real-agent-facts .report-metric,
-.manifest-proof-grid .report-metric {
-  border-bottom: 0;
 }
 
 .scenario-picker {
@@ -3359,8 +3314,6 @@ p {
   .suite-result-row,
   .scorecard-panel,
   .workspace-verdict-facts,
-  .real-agent-facts,
-  .manifest-proof-grid,
   .release-gate-facts,
   .proof-identity-grid,
   .enterprise-remediation-grid,
@@ -3594,9 +3547,6 @@ p {
   .artifact-handoff-row,
   .artifact-details-grid,
   .release-gate-facts,
-  .real-agent-header,
-  .real-agent-facts,
-  .manifest-proof-grid,
 	  .customer-return-header,
 	  .customer-return-grid,
 	  .customer-return-send-list li,

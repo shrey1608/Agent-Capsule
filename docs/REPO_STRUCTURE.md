@@ -1,37 +1,29 @@
 # TracerYX Repository Structure
 
-This repository now has one primary product path: the TracerYX in-VPC sidecar and offline-verifiable evidence packet. Legacy Agent Capsule SDK and local-review modules remain only where they support real-agent instrumentation, customer-safe evidence generation, conformance fixtures, or CI gates.
+This repository is intentionally slimmed to the TracerYX pilot product path.
 
-## Product Runtime
+## Kept
 
-- `agent-capsule-console/`: TracerYX runtime, dashboard viewer, sidecar container, OTLP ingest, policy boundary, signed packet generation, offline verifier, and Playwright tests.
-- `agent-capsule-console/lib/traceryx/`: runtime domain code for policy, boundary enforcement, OpenAI-backed tool loop, OTLP conversion, evidence signing, reviewer packets, and file-backed pilot storage.
-- `agent-capsule-console/deploy/sidecar/`: Docker Compose and Kubernetes sidecar templates for customer VPC pilots.
-- `agent-capsule-console/bin/`: local verifier and latency measurement CLIs.
+- `agent-capsule-console/`: Next.js runtime, dashboard, API routes, OTLP ingest, evidence packet signing, reviewer links, CLI verifier, latency measurement, Playwright tests, Dockerfile, and sidecar deployment templates.
+- `docs/`: pilot setup, cloud reference architecture, onboarding, sidecar deployment, packet specification, threat model, security review, latency report, and pilot legal/acceptance starting points.
+- `scripts/traceryx-release-audit.py`: focused documentation and file-layout audit for the slim TracerYX repo.
+- `ci/check-traceryx.sh`: full slim release gate.
+- `.github/`: pull request template, issue templates, Dependabot, CI, and security workflow.
 
-## Evidence And Policy Core
+## Removed
 
-- `sdk-python/`, `policy-engine/`, `trace-store/`, `local-api/`, `cli/`: local real-agent instrumentation and evidence-generation path retained for customer agent review and compatibility with existing gates.
-- `schemas/` and `fixtures/`: conformance fixtures for trace, policy, manifest, destination, and safe-trace validation.
-- `sdk-typescript/`, `sdk-go/`, `sdk-java/`, `sdk-rust/`: cross-language instrumentation surfaces retained because they are documented integration paths and covered by conformance checks.
+The legacy SDK, CLI, local API, conformance fixtures, review-packet batch tooling, return-package tooling, and procurement-packet machinery were removed from this branch. They are not required for the TracerYX pilot sidecar path:
 
-## Pilot Collateral
+```text
+partner agent or collector -> TracerYX sidecar -> signed packet and reviewer workflow
+```
 
-- `docs/TRACERYX_PACKET_SPEC.md`: signed packet schema and verifier expectations.
-- `docs/TRACERYX_THREAT_MODEL.md`: honest tamper-evident software-attestation threat model.
-- `docs/SIDECAR_DEPLOYMENT.md`: in-VPC sidecar deployment and latency measurement.
-- `docs/PILOT_ONBOARDING.md`: customer pilot integration paths.
-- `docs/SECURITY_REVIEW_PACKET.md`: concise security-review packet.
-- `docs/PILOT_BAA_TEMPLATE.md`: counsel-review-required BAA starting point for regulated sidecar pilots.
-- `docs/PILOT_ACCEPTANCE_PLAYBOOK.md`: audit reviewer and 90-day paid pilot operating plan.
+The supported pilot integrations now live in TracerYX directly:
 
-## Removed From The Console Product Surface
+- OTLP/JSON ingest.
+- Inline boundary integration.
+- Native provider-backed run path.
+- Offline packet verification.
+- Reviewer packet and external review links.
 
-- Legacy local-review console workspace UI.
-- Old console API client/session-token domain helpers.
-- Unused console JSON fixtures.
-- Unused UI primitives not referenced by the TracerYX runtime.
-
-## Generated Local Artifacts
-
-The following are ignored and should not be committed: `.agent-capsule/`, `.traceryx-runtime/`, `.next/`, `node_modules/`, `build/`, `target/`, `test-results/`, `.pytest_cache/`, `__pycache__/`, and `*.tsbuildinfo`.
+The cloud deployability reference lives in `docs/TRACERYX_CLOUD_ARCHITECTURE.md` with the renderable Mermaid source in `docs/TRACERYX_CLOUD_ARCHITECTURE.mmd` and a checked-in SVG at `docs/TRACERYX_CLOUD_ARCHITECTURE.svg`.

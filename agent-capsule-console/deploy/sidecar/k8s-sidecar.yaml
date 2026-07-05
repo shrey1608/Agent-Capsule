@@ -1,3 +1,16 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: traceryx-runtime-data
+  labels:
+    app.kubernetes.io/name: traceryx-sidecar
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -6,6 +19,8 @@ metadata:
     app.kubernetes.io/name: traceryx-sidecar
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: traceryx-sidecar
@@ -14,6 +29,13 @@ spec:
       labels:
         app.kubernetes.io/name: traceryx-sidecar
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: traceryx-sidecar
           image: traceryx-sidecar:replace-me
@@ -45,6 +67,46 @@ spec:
                   optional: true
             - name: OPENAI_MODEL
               value: gpt-5.5
+            - name: TRACERYX_OTLP_ENDPOINT
+              valueFrom:
+                secretKeyRef:
+                  name: traceryx-sidecar-secrets
+                  key: otlp-endpoint
+                  optional: true
+            - name: TRACERYX_OTLP_HEADERS
+              valueFrom:
+                secretKeyRef:
+                  name: traceryx-sidecar-secrets
+                  key: otlp-headers
+                  optional: true
+          readinessProbe:
+            httpGet:
+              path: /api/traceryx/health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api/traceryx/health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           volumeMounts:
             - name: runtime-data
               mountPath: /app/.traceryx-runtime

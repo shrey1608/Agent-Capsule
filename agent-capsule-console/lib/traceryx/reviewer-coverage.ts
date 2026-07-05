@@ -31,7 +31,7 @@ export const reviewerRoleRubrics: ReviewerRoleRubric[] = [
     ],
     missingProofPrompts: [
       "Named design-partner interest or a clear human-only note that no real logos are claimed.",
-      "Concrete VPC sidecar or SDK integration path for a first production agent.",
+      "Concrete VPC sidecar or inline boundary integration path for a first production agent.",
       "Signed evidence for at least one allowed run and one blocked boundary run."
     ]
   },
@@ -63,7 +63,7 @@ export const reviewerRoleRubrics: ReviewerRoleRubric[] = [
     ],
     missingProofPrompts: [
       "OTel-shaped export for a persisted run.",
-      "Documented VPC sidecar, SDK, or proxy integration path.",
+      "Documented VPC sidecar, inline boundary, or proxy integration path.",
       "Evidence that raw prompts and raw tool payloads are excluded from safe packets."
     ]
   },

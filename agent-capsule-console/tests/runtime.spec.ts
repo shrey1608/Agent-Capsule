@@ -180,8 +180,8 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   await expect(page.locator('[data-public-reviewer-rubric="startup-founder"]').getByText("Reviewer rubric")).toBeVisible();
   await expect(page.locator('[data-public-reviewer-rubric="startup-founder"]').getByText("Would this remove enough security-review friction to justify a pilot?")).toBeVisible();
   await expect(page.locator('[data-public-reviewer-rubric="startup-founder"]').getByText("Named design-partner interest or a clear human-only note that no real logos are claimed.")).toBeVisible();
-  const deploymentProofPrompt = "Concrete VPC sidecar or SDK integration path for a first production agent.";
-  await page.getByRole("button", { name: `Use proof prompt: ${deploymentProofPrompt}` }).click();
+  const deploymentProofPrompt = "Concrete VPC sidecar or inline boundary integration path for a first production agent.";
+  await page.locator("[data-public-review-prompt-actions]").getByRole("button", { name: `Use proof prompt: ${deploymentProofPrompt}` }).click();
   await expect(page.getByLabel("Verdict", { exact: true })).toHaveValue("needs-changes");
   await expect(page.getByLabel("Requested proof")).toHaveValue(deploymentProofPrompt);
   await expect(page.getByRole("textbox", { name: "Objection" })).toHaveValue(`Missing proof: ${deploymentProofPrompt}`);
@@ -233,7 +233,7 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
     },
     generatedFor: "external-review-link"
   });
-  expect(publicPacket.shareContext.reviewerRubric.missingProofPrompts).toContain("Concrete VPC sidecar or SDK integration path for a first production agent.");
+  expect(publicPacket.shareContext.reviewerRubric.missingProofPrompts).toContain("Concrete VPC sidecar or inline boundary integration path for a first production agent.");
   expect(publicPacket.shareContext.tokenHash).toBeUndefined();
   expect(JSON.stringify(publicPacket.shareContext)).not.toContain("token");
   expect(publicPacket.reviewerFeedback).toEqual([]);
@@ -249,7 +249,7 @@ test("runtime user can run an agent and verify signed evidence", async ({ page }
   });
   expect(publicPacket.generatedFrom.reviewLinkLedger.links.some((link: { shareId: string; targetRole?: string; status: string; responseRecorded: boolean; response?: unknown }) => link.shareId === createdShareId && link.targetRole === "startup-founder" && link.status === "awaiting-response" && !link.responseRecorded && link.response === undefined)).toBeTruthy();
   expect(publicPacket.reviewLoop.reviewLinkLedger.totalLinks).toBe(publicPacket.generatedFrom.reviewLinkLedger.totalLinks);
-  expect(publicPacket.generatedFrom.reviewerRubrics.some((rubric: { role: string; missingProofPrompts: string[] }) => rubric.role === "startup-founder" && rubric.missingProofPrompts.includes("Concrete VPC sidecar or SDK integration path for a first production agent."))).toBeTruthy();
+  expect(publicPacket.generatedFrom.reviewerRubrics.some((rubric: { role: string; missingProofPrompts: string[] }) => rubric.role === "startup-founder" && rubric.missingProofPrompts.includes("Concrete VPC sidecar or inline boundary integration path for a first production agent."))).toBeTruthy();
   expect(publicPacket.reviewLoop.reviewerRubrics.some((rubric: { role: string; challengeQuestions: string[] }) => rubric.role === "procurement" && rubric.challengeQuestions.includes("Which missing artifact would block procurement or legal review?"))).toBeTruthy();
   expect(publicPacket.generatedFrom.pendingReviewerInvitations.roles.some((role: { role: string; activeLinks: number; lastViewedAt?: string; latestExpiresAt?: string }) => role.role === "startup-founder" && role.activeLinks > 0 && Boolean(role.lastViewedAt) && Boolean(role.latestExpiresAt))).toBeTruthy();
   expect(publicPacket.generatedFrom.pendingReviewerInvitations.roles.some((role: { role: string; activeLinks: number; latestExpiresAt?: string }) => role.role === "ciso-buyer" && role.activeLinks > 0 && Boolean(role.latestExpiresAt))).toBeTruthy();

@@ -2,6 +2,8 @@
 
 The sidecar deployment runs TracerYX next to the customer's agent or telemetry collector. It is the regulated-data path: the customer keeps prompts, tool payloads, telemetry, signing state, and reviewer exports in their own network.
 
+The Kubernetes template is intentionally single-replica while the runtime uses file-backed storage. Scale-out requires the managed Postgres, Redis, and KMS/HSM target architecture in `../../../docs/TRACERYX_CLOUD_ARCHITECTURE.md`.
+
 ## Local Container
 
 From `agent-capsule-console/`:
@@ -15,7 +17,7 @@ The compose file binds the runtime to `127.0.0.1:3000` and persists `.traceryx-r
 
 ## Kubernetes Shape
 
-`k8s-sidecar.yaml` is a minimal deployment template. Replace the image, set `TRACERYX_JWT_SECRET` from a Kubernetes Secret, mount durable storage for `/app/.traceryx-runtime`, and route only internal traffic to the service unless the customer explicitly wants a reviewer-facing URL.
+`k8s-sidecar.yaml` is a sidecar pilot template with a PersistentVolumeClaim, health probes, resource limits, and a non-root security context. Replace the image, set `TRACERYX_JWT_SECRET` from a Kubernetes Secret, mount durable storage for `/app/.traceryx-runtime`, and route only internal traffic to the service unless the customer explicitly wants a reviewer-facing URL.
 
 ## Integration Honesty
 

@@ -1,4 +1,4 @@
-name: Agent Capsule CI
+name: TracerYX CI
 
 on:
   pull_request:
@@ -10,57 +10,27 @@ permissions:
   contents: read
 
 jobs:
-  product:
-    name: Product Readiness
+  traceryx:
+    name: TracerYX Release Gate
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Repository foundation
-        run: bash ci/check-foundation.sh
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: agent-capsule-console/package-lock.json
 
-      - name: OSS security posture
-        run: python3 scripts/oss-security-posture-audit.py
+      - name: Install console dependencies
+        run: npm ci
+        working-directory: agent-capsule-console
 
-      - name: Shared schemas and fixtures
-        run: bash ci/check-phase1.sh
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+        working-directory: agent-capsule-console
 
-      - name: Python observe mode
-        run: bash ci/check-phase2.sh
-
-      - name: Encrypted trace store
-        run: bash ci/check-phase3.sh
-
-      - name: CLI workflows
-        run: bash ci/check-phase4.sh
-
-      - name: Policy engine and privacy map
-        run: bash ci/check-phase5.sh
-
-      - name: Safe trace export
-        run: bash ci/check-phase6.sh
-
-      - name: Trace replay
-        run: bash ci/check-phase7.sh
-
-      - name: Agent Capsule Console
-        run: bash ci/check-phase8.sh
-
-      - name: Local API bridge
-        run: bash ci/check-phase9.sh
-
-      - name: Guard Mode
-        run: bash ci/check-phase10.sh
-
-      - name: Capsule manifest build
-        run: bash ci/check-phase11.sh
-
-      - name: CI/CD integration
-        run: bash ci/check-phase12.sh
-
-      - name: Multi-language SDK conformance
-        run: bash ci/check-phase13.sh
-
-      - name: Customer verification bundle
-        run: bash ci/check-phase14.sh
+      - name: Release gate
+        run: bash ci/check-traceryx.sh

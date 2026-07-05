@@ -1,6 +1,6 @@
 # TracerYX Runtime
 
-TracerYX is the signed evidence and enforcement runtime for Agent Capsule. The dashboard is intentionally a thin viewer; the deliverable is the offline-verifiable evidence packet.
+TracerYX is the signed evidence and enforcement runtime for AI agent tool boundaries. The dashboard is intentionally a thin viewer; the deliverable is the offline-verifiable evidence packet.
 
 ## What It Ships
 
@@ -83,6 +83,8 @@ Sidecar docs and Kubernetes templates live in `deploy/sidecar/`. Regulated pilot
 
 ## Build And Test
 
+Local development loop:
+
 ```bash
 npm run lint
 npx tsc --noEmit
@@ -90,3 +92,5 @@ npm run build
 npx playwright install chromium
 npm run test:ui
 ```
+
+Before pushing from the repository root, run `bash ci/check-traceryx.sh` so Playwright verifies the standalone production server path.

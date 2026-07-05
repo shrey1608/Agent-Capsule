@@ -1,12 +1,12 @@
 name: Bug Report
-description: Report a reproducible product or SDK bug using safe metadata only.
+description: Report a reproducible TracerYX bug using safe metadata only.
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Do not include raw prompts, documents, tool payload bodies, model outputs, secrets, API keys, user identifiers, private review links, bearer JWTs, encrypted sidecars, or raw trace payloads.
+        Do not include raw prompts, documents, tool payload bodies, model outputs, secrets, API keys, user identifiers, reviewer links, bearer tokens, runtime data directories, or private keys.
   - type: textarea
     id: summary
     attributes:
@@ -18,7 +18,7 @@ body:
     id: steps
     attributes:
       label: Reproduction Steps
-      description: Include commands with secrets and local URLs removed.
+      description: Include commands with secrets and private URLs removed.
       placeholder: |
         1. Run ...
         2. Open ...
@@ -34,16 +34,16 @@ body:
     id: environment
     attributes:
       label: Environment
-      placeholder: OS, Python version, Node version, package manager
+      placeholder: OS, Node version, package manager, deployment target
   - type: textarea
     id: safe_metadata
     attributes:
       label: Safe Metadata
-      description: Run IDs, trace IDs, artifact paths, SHA-256 hashes, policy findings, or sanitized error text.
+      description: Run IDs, packet IDs, SHA-256 hashes, policy findings, or sanitized error text.
   - type: checkboxes
     id: privacy
     attributes:
       label: Privacy Check
       options:
-        - label: I removed private review links, JWTs, secrets, raw payloads, encrypted sidecars, and private customer data.
+        - label: I removed reviewer links, tokens, secrets, raw payloads, runtime data, private keys, and private customer data.
           required: true

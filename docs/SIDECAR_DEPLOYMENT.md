@@ -2,12 +2,17 @@
 
 The sidecar is the product path for regulated pilots. It runs in the customer's network so prompts, tool payloads, telemetry, and signing state do not need to leave the customer environment.
 
+For the multi-cloud target architecture and the current production blockers, see [TRACERYX_CLOUD_ARCHITECTURE.md](TRACERYX_CLOUD_ARCHITECTURE.md).
+
 ## Deployment Artifacts
 
 - Dockerfile: `agent-capsule-console/Dockerfile`
 - Compose template: `agent-capsule-console/deploy/sidecar/docker-compose.yml`
 - Kubernetes template: `agent-capsule-console/deploy/sidecar/k8s-sidecar.yaml`
 - Sidecar notes: `agent-capsule-console/deploy/sidecar/README.md`
+- Multi-cloud reference: `docs/TRACERYX_CLOUD_ARCHITECTURE.md`
+
+The current sidecar template intentionally uses one replica with durable runtime storage. Do not increase replicas until the file-backed runtime store, in-memory rate limiter, and instance-level signing key are replaced with the managed Postgres, Redis, and KMS/HSM services described in the cloud reference architecture.
 
 ## Integration Paths
 

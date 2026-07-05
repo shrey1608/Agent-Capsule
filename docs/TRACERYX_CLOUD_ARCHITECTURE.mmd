@@ -1,0 +1,84 @@
+flowchart LR
+  classDef partner fill:#f7f7fb,stroke:#9ca3af,color:#111827
+  classDef runtime fill:#eef2ff,stroke:#6d5dfc,color:#111827
+  classDef data fill:#ecfdf5,stroke:#059669,color:#111827
+  classDef security fill:#fff7ed,stroke:#ea580c,color:#111827
+  classDef ops fill:#eff6ff,stroke:#2563eb,color:#111827
+  classDef reviewer fill:#fdf2f8,stroke:#db2777,color:#111827
+  classDef gap fill:#fef2f2,stroke:#dc2626,color:#111827
+
+  subgraph P["Partner network, VPC, or private cloud"]
+    Agent["AI agent runtime<br/>OpenAI, LangChain, custom, or hosted agent"]:::partner
+    Tools["Business tools<br/>CRM, DMS, phone, payments, scheduling"]:::partner
+    Collector["Existing telemetry collector<br/>OpenTelemetry or JSON logs"]:::partner
+    Reviewer["Partner reviewers<br/>founder, CISO, security, procurement"]:::reviewer
+  end
+
+  subgraph R["TracerYX runtime plane - same container image on AWS, GCP, Azure, or private Kubernetes"]
+    Ingress["Private ingress or API gateway<br/>TLS, WAF, auth, network allowlist"]:::security
+    Console["Runtime console and API<br/>Next.js standalone containers"]:::runtime
+    Boundary["Inline boundary adapter<br/>allow, redact, hash, block"]:::runtime
+    Otlp["OTLP/JSON ingest<br/>/api/traceryx/otel/v1/traces"]:::runtime
+    PacketWorker["Evidence and reviewer workers<br/>packet build, exports, webhooks"]:::runtime
+    Verify["Public verification endpoints<br/>packet id, public key, offline verifier"]:::reviewer
+  end
+
+  subgraph D["Required production data and control services"]
+    Db[("Managed Postgres<br/>tenants, users, runs, policy, reviewer state")]:::data
+    ObjectStore[("Object storage<br/>signed packets, offline bundles, immutable exports")]:::data
+    Redis[("Distributed cache<br/>rate limits, idempotency, sessions")]:::data
+    Queue[("Durable queue<br/>packet jobs, reviewer exports, retries")]:::data
+    Kms["KMS or HSM<br/>per-tenant signing keys, rotation, audit"]:::security
+    Secrets["Secret manager<br/>JWT secret, provider keys, OTLP headers"]:::security
+    Audit["Append-only audit sink<br/>SIEM, WORM bucket, or ledger"]:::security
+    OTelOut["Observability pipeline<br/>logs, metrics, traces, alerts"]:::ops
+  end
+
+  subgraph C["Cloud-provider substitutions"]
+    AWS["AWS<br/>EKS/ECS, ALB/WAF, RDS/Aurora, S3, KMS, ElastiCache, SQS"]:::ops
+    GCP["GCP<br/>GKE/Cloud Run, Load Balancing/Armor, Cloud SQL/AlloyDB, GCS, Cloud KMS, Memorystore, Pub/Sub"]:::ops
+    Azure["Azure<br/>AKS/Container Apps, App Gateway/WAF, Azure PostgreSQL, Blob, Key Vault/HSM, Azure Cache, Service Bus"]:::ops
+  end
+
+  Agent -->|"inline tool call"| Boundary
+  Boundary -->|"approved call only"| Tools
+  Boundary -->|"decision and span"| Console
+  Collector -->|"OTLP/JSON spans"| Ingress
+  Agent -->|"direct OTLP when no collector"| Ingress
+  Reviewer -->|"review link or verify URL"| Ingress
+  Ingress --> Console
+  Ingress --> Otlp
+  Console --> Boundary
+  Otlp --> Console
+  Console --> PacketWorker
+  Console --> Verify
+  PacketWorker --> Verify
+
+  Console <--> Db
+  PacketWorker <--> Db
+  Console <--> Redis
+  PacketWorker <--> Queue
+  PacketWorker --> ObjectStore
+  Console --> ObjectStore
+  Console --> Kms
+  PacketWorker --> Kms
+  Console --> Secrets
+  Console --> Audit
+  Boundary --> Audit
+  Otlp --> OTelOut
+  Console --> OTelOut
+  PacketWorker --> OTelOut
+
+  R -.-> AWS
+  R -.-> GCP
+  R -.-> Azure
+
+  subgraph G["Current repo limitations to remove before hosted multi-tenant scale"]
+    FileStore["Current file-backed JSON store<br/>single replica only"]:::gap
+    LocalRateLimit["Current in-memory rate limit<br/>per process only"]:::gap
+    LocalKey["Current instance-level signing key<br/>stored with runtime data"]:::gap
+  end
+
+  FileStore -.-> Db
+  LocalRateLimit -.-> Redis
+  LocalKey -.-> Kms
